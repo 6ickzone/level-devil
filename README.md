@@ -7,7 +7,7 @@ A clean little browser rage-platformer — minimalist look, perfectly planned tr
 
 ## Play
 
-Open `index.html` in a browser, or serve the folder locally:
+Serve the folder locally, then open the URL in a browser:
 
 ```bash
 npx serve .
@@ -17,6 +17,8 @@ python -m http.server 8080
 
 Then open `http://localhost:8080`.
 
+Do not open `index.html` directly with `file://`. The page loads `analytics.js` as a module and uses an import map, and browsers block that from `file://`.
+
 ## Controls
 
 | Key | Action |
@@ -24,21 +26,30 @@ Then open `http://localhost:8080`.
 | ← → / A D | Move |
 | ↑ / W / Space | Jump |
 | R | Restart level |
+| P / Esc | Pause (resume or go back to menu) |
 | M | Mute |
 | T | Toggle dark/light theme |
 | F | Toggle fullscreen |
 
-On mobile the game goes fullscreen with floating, translucent touch controls: move arrows on the left, jump + restart on the right. Theme, sound, and fullscreen toggles live in the top-right corner.
+On mobile the game goes fullscreen with floating, translucent touch controls: move arrows on the left, jump + restart on the right. Pause, theme, sound, and fullscreen toggles live in the top-right corner.
 
 ## Features
 
 - **30 handcrafted levels** with a smooth difficulty curve and a fresh mechanic introduced every few stages
-- **13 trap types:** collapsing floors, pop spikes, falling blocks, crushers, crumbling platforms, homing floor gaps, fake doors, inverted controls, plus newer concepts — **moving platforms, conveyor belts, springs, spinning saws, telegraphed lasers, teleporters, buttons + gates, blinking platforms, pendulums, and turrets**
+- **20 trap types:** collapsing floors, pop spikes, falling blocks, crushers, crumbling platforms, sliding floor gaps, static spikes, inverted controls, moving platforms, conveyor belts, springs, spinning saws, telegraphed lasers, teleporters, buttons, gates, blinking platforms, pendulums, turrets, and fake doors
+- **Endless mode** with random traps that get faster and denser as you go, plus a best-stage record
+- **Per-level timer** with best times, and a fewest-deaths record for a full 30-level run
+- **Pause menu** (P / Esc or the top-bar pause button) with resume and back-to-menu
+- **Reset progress** button on the menu (clears unlocks, deaths, best times, and endless best)
 - **Dark & light themes** with a one-tap toggle (remembers your choice, respects system preference)
+- **Mute state is saved** between visits
 - **Mobile-first fullscreen** layout that scales to any screen with safe-area-aware floating controls
 - Clean, juicy presentation: easing, screen shake, particles, blood stains, a circular scene-wipe transition, and a non-purple amber palette
+- Respects `prefers-reduced-motion`: no screen shake, wipe transition, or decorative CSS animations
 - Procedural Web Audio sound effects
 - Death counter + level unlock progress (saved in `localStorage`)
+
+Note: one button in level 28 has no gate on purpose. That is the joke.
 
 ## Tech
 

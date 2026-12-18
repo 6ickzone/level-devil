@@ -39,6 +39,10 @@ const PALETTES = {
 };
 let theme = PALETTES.dark;
 
+const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+let reducedMotion = motionQuery.matches;
+if (motionQuery.addEventListener) motionQuery.addEventListener("change", (e) => { reducedMotion = e.matches; });
+
 function applyTheme(mode, save = true) {
   theme = PALETTES[mode] || PALETTES.dark;
   document.documentElement.setAttribute("data-theme", mode);
@@ -99,7 +103,12 @@ const AudioFX = (() => {
     beep: () => tone(900, 0.04, "square", 0.04),
     win: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, "square", 0.09), i * 90)); },
     laugh: () => { [300, 260, 300, 260, 220].forEach((f, i) => setTimeout(() => tone(f, 0.09, "sawtooth", 0.06), i * 110)); },
-    toggleMute: () => { muted = !muted; return muted; },
+    toggleMute: () => {
+      muted = !muted;
+      try { localStorage.setItem("fd_muted", muted ? "1" : "0"); } catch {}
+      return muted;
+    },
+    setMuted: (v) => { muted = !!v; return muted; },
     isMuted: () => muted,
   };
 })();
@@ -113,7 +122,13 @@ addEventListener("keydown", (e) => {
     if (["Space", "ArrowUp", "KeyW"].includes(e.code)) jumpBuffered = 0.12;
   }
   keys[e.code] = true;
-  if (e.code === "KeyR" && Game.state === "play") Game.restartLevel(true);
+  if (e.code === "KeyR" && Game.state === "play") Game.restartLevel();
+  if (e.code === "Escape" || e.code === "KeyP") {
+    if (Game.state === "play" || Game.state === "paused") {
+      e.preventDefault();
+      Game.setPaused(Game.state !== "paused");
+    }
+  }
   if (e.code === "KeyM") setMuteIcon(AudioFX.toggleMute());
   if (e.code === "KeyT") toggleTheme();
   if (e.code === "KeyF") toggleFullscreen();
@@ -866,7 +881,7 @@ class Teleporter {
     }
     ctx.restore();
   }
-  draw() { this._portal(this.a); if (this.twoWay) this._portal(this.b); else this._portal(this.b); }
+  draw() { this._portal(this.a); this._portal(this.b); }
 }
 
 class Button {
@@ -1666,6 +1681,73 @@ const LEVELS = [
   },
 ];
 
+function buildEndlessLevel(stage) {
+  const traps = [];
+  const slots = 8, startX = 244, step = 70;
+  const count = Math.min(3 + Math.floor(stage / 2), slots);
+  const chosen = [];
+  while (chosen.length < count) {
+    const n = Math.floor(Math.random() * slots);
+    if (!chosen.includes(n)) chosen.push(n);
+  }
+  chosen.sort((a, b) => a - b);
+  const faster = (base, min) => Math.max(min, base - stage * 0.04);
+  for (const n of chosen) {
+    const x = startX + n * step;
+    const pool = ["spikes", "spikes", "crusher", "saw"];
+    if (stage >= 3) pool.push("laser", "pendulum");
+    if (stage >= 5) pool.push("conveyor");
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    if (type === "spikes") {
+      traps.push(new PopSpikes(x, 480, 56, null, {
+        period: faster(2.0, 1.15),
+        phase: rand(0, 1.6),
+        holdOut: Math.max(0.45, 0.75 - stage * 0.01),
+      }));
+    } else if (type === "crusher") {
+      traps.push(new Crusher(x - 4, 70, { topY: 0, period: faster(1.9, 1.05), phase: rand(0, 1.5) }));
+    } else if (type === "saw") {
+      traps.push(new Saw([{ x: x - 34, y: 448 }, { x: x + 54, y: 448 }], {
+        r: 20,
+        speed: Math.min(240, 140 + stage * 6),
+      }));
+    } else if (type === "laser") {
+      traps.push(new Laser({
+        x: x + 28, y: 0, len: 480, vertical: true,
+        period: faster(2.2, 1.2),
+        warn: Math.max(0.32, 0.5 - stage * 0.008),
+        fire: 0.42,
+        phase: rand(0, 1.5),
+      }));
+    } else if (type === "pendulum") {
+      traps.push(new Pendulum(x + 28, 0, {
+        len: 432, amp: 0.38, speed: Math.min(2.2, 1.4 + stage * 0.03), r: 18, phase: rand(0, 3),
+      }));
+    } else {
+      traps.push(new Conveyor(R(x, 480, 70, 60), {
+        dir: Math.random() < 0.5 ? -1 : 1,
+        force: Math.min(185, 115 + stage * 4),
+      }));
+    }
+  }
+  if (stage >= 4 && Math.random() < 0.6) {
+    traps.push(new Turret(942, 430, {
+      dir: -1,
+      period: faster(1.9, 1.0),
+      speed: Math.min(340, 240 + stage * 6),
+      phase: rand(0, 1.2),
+    }));
+  }
+  traps.push(new Note(140, 420, "endless · stage " + stage, { size: 14 }));
+  return {
+    name: "ENDLESS",
+    spawn: { x: 60, y: 440 },
+    door: new Door([{ x: 884, y: 416 }]),
+    solids: [floorSeg(0, 960), wallL(), wallR()],
+    traps,
+  };
+}
+
 const DEATH_LINES = [
   "OUCH.", "LOL.", "SKILL ISSUE.", "SO CLOSE.", "AGAIN?", "PERFECTLY PLANNED.",
   "YOU FELL FOR IT.", "THE DEVIL LAUGHS.", "CLASSIC.", "WHO PUT THAT THERE?",
@@ -1697,20 +1779,55 @@ const Game = {
   wipeDir: 0,
   wipeNext: null,
   time: 0,
+  endless: false,
+  endlessStage: 0,
+  levelT: 0,
+  winNewBest: false,
+  runDeaths: 0,
+  runFull: false,
 
-  shake(amt, t) { this.shakeAmt = Math.max(this.shakeAmt, amt); this.shakeT = Math.max(this.shakeT, t); },
+  shake(amt, t) {
+    if (reducedMotion) return;
+    this.shakeAmt = Math.max(this.shakeAmt, amt);
+    this.shakeT = Math.max(this.shakeT, t);
+  },
 
-  loadLevel(i) {
-    this.levelIndex = i;
-    const def = LEVELS[i];
+  setLevel(def, index) {
+    this.levelIndex = index;
     this.flags = {};
-    this.level = def.build();
+    this.level = typeof def.build === "function" ? def.build() : def;
     this.level.name = def.name;
     this.spawnPlayer();
     stains = [];
     particles.length = 0;
-    document.getElementById("hud-levelname").textContent = def.name;
-    document.getElementById("hud-levelnum").textContent = i + 1;
+    this.levelT = 0;
+    this.winNewBest = false;
+    document.getElementById("hud-levelname").textContent = this.endless ? "ENDLESS" : def.name;
+    document.getElementById("hud-levelnum").textContent = this.endless ? this.endlessStage : index + 1;
+    updateTimerHud();
+    updateBestHud();
+  },
+
+  loadLevel(i) {
+    this.endless = false;
+    this.setLevel(LEVELS[i], i);
+  },
+
+  reloadLevel() {
+    if (this.endless) {
+      this.flags = {};
+      for (const t of this.level.traps) t.reset();
+      this.level.door.reset();
+      this.spawnPlayer();
+      stains = [];
+      particles.length = 0;
+      this.levelT = 0;
+      this.winNewBest = false;
+      updateTimerHud();
+      updateBestHud();
+      return;
+    }
+    this.setLevel(LEVELS[this.levelIndex], this.levelIndex);
   },
 
   spawnPlayer() {
@@ -1723,15 +1840,33 @@ const Game = {
     };
   },
 
-  restartLevel(manual = false) {
-    if (manual) { this.deaths++; saveProgress(); updateDeathHud(); }
-    this.loadLevel(this.levelIndex);
+  setPaused(on) {
+    if (on) {
+      if (this.state !== "play") return;
+      this.state = "paused";
+      for (const k in keys) keys[k] = false;
+      touch.left = touch.right = touch.jump = false;
+      jumpBuffered = 0;
+      pauseEl.classList.remove("hidden");
+      setTouchControlsVisible(false);
+    } else {
+      if (this.state !== "paused") return;
+      this.state = "play";
+      pauseEl.classList.add("hidden");
+      setTouchControlsVisible(true);
+    }
+    updatePauseBtn();
+  },
+
+  restartLevel() {
+    this.reloadLevel();
     this.state = "play";
   },
 
   die(x, y) {
     if (this.state !== "play") return;
     this.deaths++;
+    this.runDeaths++;
     saveProgress();
     updateDeathHud();
     AudioFX.death();
@@ -1747,14 +1882,31 @@ const Game = {
     this.state = "win";
     this.winT = 0;
     AudioFX.win();
-    const done = getDone();
-    done[this.levelIndex] = true;
-    localStorage.setItem("fd_done", JSON.stringify(done));
+    if (this.endless) {
+      if (this.endlessStage > getEndlessBest()) setEndlessBest(this.endlessStage);
+    } else {
+      const done = getDone();
+      done[this.levelIndex] = true;
+      saveDone(done);
+      const bests = getBests();
+      const prev = bests[this.levelIndex];
+      if (prev == null || this.levelT < prev) {
+        bests[this.levelIndex] = this.levelT;
+        saveBests(bests);
+        this.winNewBest = true;
+      }
+    }
+    updateBestHud();
   },
 
-  startWipe(cb) { this.wipeDir = 1; this.wipeNext = cb; },
+  startWipe(cb) {
+    if (reducedMotion) { cb(); return; }
+    this.wipeDir = 1;
+    this.wipeNext = cb;
+  },
 
   update(dt) {
+    if (this.state === "paused") return;
     this.time += dt;
     this.shakeT = Math.max(0, this.shakeT - dt);
     if (this.shakeT <= 0) this.shakeAmt = 0;
@@ -1777,17 +1929,23 @@ const Game = {
       this.deathT += dt;
       for (const t of this.level.traps) t.update(dt, this);
       if (this.deathT > 0.85) {
-        this.startWipe(() => { this.loadLevel(this.levelIndex); this.state = "play"; });
         this.state = "respawning";
+        this.startWipe(() => { this.reloadLevel(); this.state = "play"; });
       }
     } else if (this.state === "win") {
       this.winT += dt;
       if (this.winT > 0.8) {
         this.state = "betweenLevels";
-        if (this.levelIndex + 1 >= LEVELS.length) {
+        if (this.endless) {
+          this.startWipe(() => {
+            this.endlessStage++;
+            this.setLevel(buildEndlessLevel(this.endlessStage), -1);
+            this.state = "play";
+          });
+        } else if (this.levelIndex + 1 >= LEVELS.length) {
           this.startWipe(() => showEnd());
         } else {
-          this.startWipe(() => { this.loadLevel(this.levelIndex + 1); this.state = "play"; });
+          this.startWipe(() => { this.setLevel(LEVELS[this.levelIndex + 1], this.levelIndex + 1); this.state = "play"; });
         }
       }
     }
@@ -1801,6 +1959,8 @@ const Game = {
 
   updatePlay(dt) {
     const p = this.player;
+    this.levelT += dt;
+    updateTimerHud();
     this.invertControls = false;
 
     for (const t of this.level.traps) t.update(dt, this);
@@ -1879,6 +2039,7 @@ const Game = {
 
     if (p.y > H + 40) {
       this.deaths++;
+      this.runDeaths++;
       saveProgress();
       updateDeathHud();
       AudioFX.death();
@@ -1959,7 +2120,13 @@ const Game = {
         ctx.fillStyle = theme.accent;
         ctx.font = `900 52px ${FONT}`;
         ctx.textAlign = "center";
-        ctx.fillText(this.levelIndex + 1 >= LEVELS.length ? "WHAT?!" : "FINE. NEXT.", W / 2, H / 2 - 40);
+        const last = !this.endless && this.levelIndex + 1 >= LEVELS.length;
+        ctx.fillText(last ? "WHAT?!" : "FINE. NEXT.", W / 2, H / 2 - 40);
+        ctx.font = `700 20px ${FONT}`;
+        ctx.fillStyle = theme.ink;
+        ctx.globalAlpha = a * 0.75;
+        const timeMsg = fmtTime(this.levelT) + (this.winNewBest && !this.endless ? " · NEW BEST" : "");
+        ctx.fillText(timeMsg, W / 2, H / 2 - 4);
         ctx.globalAlpha = 1;
       }
     }
@@ -2037,24 +2204,71 @@ function roundRect(x, y, w, h, r) {
 function getDone() {
   try { return JSON.parse(localStorage.getItem("fd_done")) || {}; } catch { return {}; }
 }
-function saveProgress() { localStorage.setItem("fd_deaths", Game.deaths); }
+function saveDone(done) {
+  try { localStorage.setItem("fd_done", JSON.stringify(done)); } catch {}
+}
+function getBests() {
+  try { return JSON.parse(localStorage.getItem("fd_best")) || {}; } catch { return {}; }
+}
+function saveBests(bests) {
+  try { localStorage.setItem("fd_best", JSON.stringify(bests)); } catch {}
+}
+function getEndlessBest() {
+  try { return parseInt(localStorage.getItem("fd_endless_best")) || 0; } catch { return 0; }
+}
+function setEndlessBest(n) {
+  try { localStorage.setItem("fd_endless_best", String(n)); } catch {}
+}
+function getRunBest() {
+  try {
+    const v = localStorage.getItem("fd_run_best");
+    return v === null ? null : parseInt(v);
+  } catch { return null; }
+}
+function setRunBest(n) {
+  try { localStorage.setItem("fd_run_best", String(n)); } catch {}
+}
+function saveProgress() {
+  try { localStorage.setItem("fd_deaths", Game.deaths); } catch {}
+}
 function loadProgress() {
-  let d = localStorage.getItem("fd_deaths");
-  if (d === null) d = localStorage.getItem("ld_deaths"); // migrate from Level Devil
-  Game.deaths = parseInt(d) || 0;
-  if (!localStorage.getItem("fd_done")) {
-    const old = localStorage.getItem("ld_done");
-    if (old) localStorage.setItem("fd_done", old);
-  }
+  try {
+    let d = localStorage.getItem("fd_deaths");
+    if (d === null) d = localStorage.getItem("ld_deaths"); // migrate from Level Devil
+    Game.deaths = parseInt(d) || 0;
+    if (!localStorage.getItem("fd_done")) {
+      const old = localStorage.getItem("ld_done");
+      if (old) localStorage.setItem("fd_done", old);
+    }
+  } catch { Game.deaths = 0; }
 }
 function updateDeathHud() {
   document.getElementById("hud-deaths").textContent = Game.deaths;
   document.getElementById("menu-deaths").textContent = Game.deaths;
 }
+function fmtTime(t) { return t.toFixed(2) + "s"; }
+let timerHudText = "";
+function updateTimerHud() {
+  const el = document.getElementById("hud-timer");
+  if (!el) return;
+  const txt = fmtTime(Game.levelT);
+  if (txt !== timerHudText) { el.textContent = txt; timerHudText = txt; }
+}
+function updateBestHud() {
+  const el = document.getElementById("hud-best");
+  if (!el) return;
+  let txt = "";
+  if (!Game.endless && Game.levelIndex >= 0) {
+    const b = getBests()[Game.levelIndex];
+    if (b != null) txt = "best " + fmtTime(b);
+  }
+  el.textContent = txt;
+}
 
 const menuEl = document.getElementById("menu");
 const hudEl = document.getElementById("hud");
 const endEl = document.getElementById("end-screen");
+const pauseEl = document.getElementById("pause-overlay");
 const touchEl = document.getElementById("touch-controls");
 
 // ---------------------------------------------------------------- topbar controls (theme / mute / fullscreen)
@@ -2086,11 +2300,18 @@ function toggleFullscreen() {
 }
 document.addEventListener("fullscreenchange", () => { setFsIcon(); fit(); });
 
+function updatePauseBtn() {
+  const bp = document.getElementById("btn-pause");
+  if (bp) bp.classList.toggle("hidden", !(Game.state === "play" || Game.state === "paused"));
+}
+
 function wireTopbar() {
   const bt = document.getElementById("btn-theme");
   const bm = document.getElementById("btn-mute");
   const bf = document.getElementById("btn-fs");
+  const bp = document.getElementById("btn-pause");
   if (bt) bt.addEventListener("click", () => { toggleTheme(); });
+  if (bp) bp.addEventListener("click", () => { if (Game.state === "play" || Game.state === "paused") Game.setPaused(Game.state !== "paused"); });
   if (bm) bm.addEventListener("click", () => { AudioFX.init(); setMuteIcon(AudioFX.toggleMute()); });
   if (bf) bf.addEventListener("click", () => { toggleFullscreen(); });
   setMuteIcon(AudioFX.isMuted());
@@ -2116,17 +2337,25 @@ bindHold("tc-jump",
 );
 document.getElementById("tc-restart").addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  if (Game.state === "play") Game.restartLevel(true);
+  if (Game.state === "play") Game.restartLevel();
 });
 
 function setTouchControlsVisible(v) {
   touchEl.classList.toggle("hidden", !(v && IS_TOUCH));
 }
 
+function updateEndlessLabel() {
+  const b = document.getElementById("endless-btn");
+  if (!b) return;
+  const best = getEndlessBest();
+  b.textContent = best > 0 ? "ENDLESS MODE · best " + best : "ENDLESS MODE";
+}
+
 function buildLevelGrid() {
   const grid = document.getElementById("level-grid");
   grid.innerHTML = "";
   const done = getDone();
+  const bests = getBests();
   let unlockedUpTo = 0;
   for (let i = 0; i < LEVELS.length; i++) { if (done[i]) unlockedUpTo = i + 1; }
   for (let i = 0; i < LEVELS.length; i++) {
@@ -2134,47 +2363,100 @@ function buildLevelGrid() {
     b.textContent = i + 1;
     b.disabled = i > unlockedUpTo;
     if (done[i]) b.classList.add("done");
+    if (bests[i] != null) b.title = "best " + fmtTime(bests[i]);
     b.addEventListener("click", () => startGame(i));
     grid.appendChild(b);
   }
+  updateEndlessLabel();
 }
 
-function startGame(i) {
+function resetProgress() {
+  if (!confirm("Reset all progress? Unlocked levels, deaths, best times, and endless best will be cleared.")) return;
+  try {
+    ["fd_deaths", "fd_done", "fd_best", "fd_run_best", "fd_endless_best", "ld_deaths", "ld_done"]
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {}
+  Game.deaths = 0;
+  Game.runDeaths = 0;
+  updateDeathHud();
+  buildLevelGrid();
+}
+
+function beginGame(def, index) {
   AudioFX.init();
   if (IS_TOUCH && !document.fullscreenElement) toggleFullscreen();
   menuEl.classList.add("hidden");
   endEl.classList.add("hidden");
+  pauseEl.classList.add("hidden");
   hudEl.classList.remove("hidden");
   setTouchControlsVisible(true);
-  Game.loadLevel(i);
+  Game.setLevel(def, index);
   Game.state = "play";
-  Game.wipe = 1;
-  Game.wipeDir = -1;
+  if (reducedMotion) { Game.wipe = 0; Game.wipeDir = 0; }
+  else { Game.wipe = 1; Game.wipeDir = -1; }
+  updatePauseBtn();
+}
+
+function startGame(i) {
+  Game.endless = false;
+  Game.endlessStage = 0;
+  Game.runDeaths = 0;
+  Game.runFull = i === 0;
+  beginGame(LEVELS[i], i);
+}
+
+function startEndless() {
+  Game.endless = true;
+  Game.endlessStage = 1;
+  Game.runDeaths = 0;
+  Game.runFull = false;
+  beginGame(buildEndlessLevel(1), -1);
 }
 
 function showMenu() {
+  Game.endless = false;
+  Game.state = "menu";
+  pauseEl.classList.add("hidden");
+  Game.wipe = 0;
+  Game.wipeDir = 0;
   buildLevelGrid();
   updateDeathHud();
   menuEl.classList.remove("hidden");
   endEl.classList.add("hidden");
   hudEl.classList.add("hidden");
   setTouchControlsVisible(false);
-  Game.state = "menu";
+  updatePauseBtn();
 }
 
 function showEnd() {
+  Game.state = "end";
   hudEl.classList.add("hidden");
+  pauseEl.classList.add("hidden");
   setTouchControlsVisible(false);
   endEl.classList.remove("hidden");
-  Game.state = "end";
   document.getElementById("end-deaths").textContent = Game.deaths;
   let roast = ROASTS[ROASTS.length - 1][1];
   for (const [n, t] of ROASTS) { if (Game.deaths <= n) { roast = t; break; } }
   document.getElementById("end-roast").textContent = roast;
+  let runBest = getRunBest();
+  let newBest = false;
+  if (Game.runFull && (runBest === null || Game.runDeaths < runBest)) {
+    runBest = Game.runDeaths;
+    setRunBest(runBest);
+    newBest = true;
+  }
+  document.getElementById("end-run-deaths").textContent = Game.runDeaths;
+  document.getElementById("end-run-best").textContent =
+    runBest === null ? "—" : runBest + (newBest ? " (new best!)" : "");
+  updatePauseBtn();
 }
 
 document.getElementById("play-btn").addEventListener("click", () => startGame(0));
 document.getElementById("end-menu-btn").addEventListener("click", showMenu);
+document.getElementById("endless-btn").addEventListener("click", startEndless);
+document.getElementById("reset-btn").addEventListener("click", resetProgress);
+document.getElementById("pause-resume-btn").addEventListener("click", () => Game.setPaused(false));
+document.getElementById("pause-menu-btn").addEventListener("click", showMenu);
 
 // ---------------------------------------------------------------- layout / overlays sizing
 function fit() {
@@ -2185,7 +2467,7 @@ function fit() {
   const cw = Math.round(W * scale), ch = Math.round(H * scale);
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
-  for (const el of [menuEl, hudEl, endEl]) {
+  for (const el of [menuEl, hudEl, endEl, pauseEl]) {
     el.style.width = cw + "px";
     el.style.height = el === hudEl ? "auto" : ch + "px";
     el.style.left = `calc(50% - ${cw / 2}px)`;
@@ -2205,6 +2487,7 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", fit)
   if (!saved) saved = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   applyTheme(saved, false);
 })();
+try { AudioFX.setMuted(localStorage.getItem("fd_muted") === "1"); } catch {}
 wireTopbar();
 loadProgress();
 updateDeathHud();

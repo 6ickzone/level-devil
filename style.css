@@ -145,9 +145,24 @@ canvas#game {
   color: var(--muted);
   text-transform: uppercase;
 }
+@media (pointer: coarse) { .hint { display: none; } }
+.hud-timer {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-right: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#hud-best {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
 
 /* ---------------------------------------------------------------- overlays (menu / end) */
-#menu, #end-screen {
+#menu, #end-screen, #pause-overlay {
   position: absolute;
   display: flex;
   align-items: center;
@@ -159,7 +174,8 @@ canvas#game {
     radial-gradient(ellipse 90% 70% at 50% 18%, var(--bg2) 0%, var(--bg) 62%, var(--stage) 100%);
   animation: fade 0.4s ease;
 }
-@media (pointer: coarse) { #menu, #end-screen { border-radius: 0; } }
+@media (pointer: coarse) { #menu, #end-screen, #pause-overlay { border-radius: 0; } }
+#pause-overlay { background: color-mix(in srgb, var(--stage) 82%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 .menu-inner {
@@ -235,7 +251,7 @@ canvas#game {
 }
 .wink { color: var(--accent); font-weight: 800; }
 
-button#play-btn, button#end-menu-btn {
+button#play-btn, button#end-menu-btn, button#pause-resume-btn {
   font-family: inherit;
   font-size: 19px;
   font-weight: 800;
@@ -249,11 +265,49 @@ button#play-btn, button#end-menu-btn {
   box-shadow: 0 8px 0 var(--accent-press);
   transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.2s ease;
 }
-button#play-btn:hover, button#end-menu-btn:hover { filter: brightness(1.06); }
-button#play-btn:active, button#end-menu-btn:active {
+button#play-btn:hover, button#end-menu-btn:hover, button#pause-resume-btn:hover { filter: brightness(1.06); }
+button#play-btn:active, button#end-menu-btn:active, button#pause-resume-btn:active {
   transform: translateY(6px);
   box-shadow: 0 2px 0 var(--accent-press);
 }
+button.btn-secondary {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 30px;
+  margin-top: 14px;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, color 0.15s ease;
+}
+button.btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+button.btn-secondary:active { transform: translateY(2px); }
+.text-btn {
+  margin-top: 12px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-bottom: 1px dashed transparent;
+  cursor: pointer;
+}
+.text-btn:hover { color: var(--danger); border-bottom-color: var(--danger); }
+.pause-title {
+  margin: 0 0 6px;
+  font-size: clamp(36px, 8vw, 64px);
+  font-weight: 900;
+  color: var(--accent);
+}
+.pause-sub { margin: 0 0 22px; color: var(--muted); font-size: 15px; }
 
 .grid-label {
   margin: 26px 0 10px;
@@ -304,7 +358,8 @@ button#play-btn:active, button#end-menu-btn:active {
   color: var(--accent);
 }
 .end-sub { color: var(--muted); font-size: 18px; margin: 0 0 18px; }
-.end-stats { color: var(--fg); font-size: 15px; max-width: 420px; margin: 0 0 26px; line-height: 1.5; }
+.end-stats { color: var(--fg); font-size: 15px; max-width: 420px; margin: 0 0 8px; line-height: 1.5; }
+.end-run { color: var(--muted); font-size: 13px; margin: 0 0 26px; }
 
 /* ---------------------------------------------------------------- touch controls (float over canvas) */
 #touch-controls {
@@ -366,6 +421,14 @@ button#play-btn:active, button#end-menu-btn:active {
 }
 #rotate-hint.show { display: block; }
 @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+/* reduced motion: no decorative animation or shake */
+@media (prefers-reduced-motion: reduce) {
+  .devil-face { animation: none; }
+  #menu, #end-screen, #pause-overlay { animation: none; }
+  #rotate-hint { animation: none; opacity: 0.85; }
+  html, body { transition: none; }
+}
 
 /* small screens: tighten the level grid */
 @media (max-width: 540px) {

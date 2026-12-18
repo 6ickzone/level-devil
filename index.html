@@ -13,6 +13,7 @@
 <body>
 <!-- TOP CONTROL BAR (always visible) -->
 <div id="topbar">
+  <button id="btn-pause" class="ic-btn hidden" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
   <button id="btn-theme" class="ic-btn" aria-label="Toggle theme"><span id="ic-theme"></span></button>
   <button id="btn-mute" class="ic-btn" aria-label="Toggle sound"><span id="ic-mute"></span></button>
   <button id="btn-fs" class="ic-btn" aria-label="Toggle fullscreen"><span id="ic-fs"></span></button>
@@ -28,8 +29,9 @@
       <span id="hud-levelname">NOTHING TO SEE HERE</span>
     </div>
     <div class="hud-right">
+      <span class="hud-timer"><span id="hud-timer">0.00s</span><span id="hud-best"></span></span>
       <span class="skull">&#9760;</span><span id="hud-deaths">0</span>
-      <span class="hint">R&nbsp;restart</span>
+      <span class="hint">R&nbsp;restart &middot; ESC&nbsp;pause</span>
     </div>
   </div>
 
@@ -48,10 +50,12 @@
       <h1 class="title"><span class="t-fable">FABLE</span><span class="t-devil">DEVIL</span></h1>
       <p class="subtitle">a clean little rage game. promise. <span class="wink">;)</span></p>
       <button id="play-btn">PLAY</button>
+      <button id="endless-btn" class="btn-secondary">ENDLESS MODE</button>
       <div class="grid-label">levels</div>
       <div id="level-grid"></div>
       <p class="menu-deaths">total deaths: <span id="menu-deaths">0</span></p>
       <p class="controls-hint">&larr; &rarr; / A D move &nbsp;&middot;&nbsp; &uarr; / W / SPACE jump &nbsp;&middot;&nbsp; T theme</p>
+      <button id="reset-btn" class="text-btn">reset progress</button>
     </div>
   </div>
 
@@ -61,7 +65,18 @@
       <h1 class="end-title">YOU BEAT<br>THE DEVIL</h1>
       <p class="end-sub">...this time.</p>
       <p class="end-stats">you died <span id="end-deaths">0</span> times. <span id="end-roast"></span></p>
+      <p class="end-run">this run: <span id="end-run-deaths">0</span> deaths &middot; fewest deaths: <span id="end-run-best">&mdash;</span></p>
       <button id="end-menu-btn">BACK TO MENU</button>
+    </div>
+  </div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="hidden">
+    <div class="menu-inner">
+      <h1 class="pause-title">PAUSED</h1>
+      <p class="pause-sub">take a breath. the traps will wait.</p>
+      <button id="pause-resume-btn">RESUME</button>
+      <button id="pause-menu-btn" class="btn-secondary">BACK TO MENU</button>
     </div>
   </div>
 </div>
