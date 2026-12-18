@@ -17,6 +17,7 @@ const aabb = (a, b) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const R = (x, y, w, h) => ({ x, y, w, h });
 const FONT = "'Outfit', system-ui, -apple-system, sans-serif";
+const SERIF = "'Cinzel', Georgia, 'Times New Roman', serif";
 
 // ---------------------------------------------------------------- theme
 const PALETTES = {
@@ -24,6 +25,7 @@ const PALETTES = {
     paper: "#14161d", paper2: "#1c1f29", ink: "#ece8df",
     grid: "rgba(236,232,223,0.045)", vignette: "rgba(0,0,0,0.30)",
     danger: "#ff5d52", accent: "#ffb24d", door: "#ffb24d",
+    trap: "#ece8df", mark: "#ffb24d",
     blood: "#ff5d52", bloodDark: "#b83a31", dust: "#565b69",
     metal: "#2c3140", crack: "rgba(18,20,27,0.5)", wipe: "#0b0c11",
     shadow: "rgba(0,0,0,0.28)",
@@ -32,26 +34,50 @@ const PALETTES = {
     paper: "#f5f2ea", paper2: "#e8e2d6", ink: "#1c1e26",
     grid: "rgba(28,30,38,0.05)", vignette: "rgba(70,55,40,0.06)",
     danger: "#e5463c", accent: "#ef7c1b", door: "#ef7c1b",
+    trap: "#1c1e26", mark: "#ef7c1b",
     blood: "#e5463c", bloodDark: "#a8322a", dust: "#c0b8a8",
     metal: "#c9c2b3", crack: "rgba(245,242,234,0.55)", wipe: "#1c1e26",
     shadow: "rgba(40,35,28,0.14)",
   },
+  // DEVIL custom mode: LIMBO-style monochrome occult horror
+  devil: {
+    paper: "#262626", paper2: "#121212", ink: "#050505",
+    grid: "rgba(234,234,234,0.025)", vignette: "rgba(0,0,0,0.9)",
+    danger: "#8B0000", accent: "#EAEAEA", door: "#8B0000",
+    trap: "#EAEAEA", mark: "#8a8a8a",
+    blood: "#8B0000", bloodDark: "#5a0000", dust: "#3a3a3a",
+    metal: "#121212", crack: "rgba(5,5,5,0.65)", wipe: "#050505",
+    shadow: "rgba(0,0,0,0.55)",
+  },
 };
 let theme = PALETTES.dark;
+const THEME_ORDER = ["dark", "light", "devil"];
+const isDevilTheme = () => theme === PALETTES.devil;
 
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 let reducedMotion = motionQuery.matches;
 if (motionQuery.addEventListener) motionQuery.addEventListener("change", (e) => { reducedMotion = e.matches; });
 
 function applyTheme(mode, save = true) {
-  theme = PALETTES[mode] || PALETTES.dark;
+  if (!PALETTES[mode]) mode = "dark";
+  theme = PALETTES[mode];
   document.documentElement.setAttribute("data-theme", mode);
   if (save) { try { localStorage.setItem("fd_theme", mode); } catch {} }
   const t = document.getElementById("ic-theme");
-  if (t) t.innerHTML = mode === "dark" ? SUN_PATH : MOON_PATH;
+  if (t) t.innerHTML = mode === "devil" ? MOON_PATH : mode === "dark" ? SUN_PATH : MOON_PATH;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", mode === "devil" ? "#050505" : "#14161d");
+  const db = document.getElementById("devil-btn");
+  if (db) {
+    db.textContent = mode === "devil" ? "DEVIL MODE: ON" : "DEVIL MODE";
+    db.setAttribute("aria-pressed", mode === "devil" ? "true" : "false");
+  }
 }
 function currentMode() { return document.documentElement.getAttribute("data-theme") || "dark"; }
-function toggleTheme() { applyTheme(currentMode() === "dark" ? "light" : "dark"); }
+function toggleTheme() {
+  const i = THEME_ORDER.indexOf(currentMode());
+  applyTheme(THEME_ORDER[(i + 1) % THEME_ORDER.length]);
+}
 
 // ---------------------------------------------------------------- audio
 const AudioFX = (() => {
@@ -169,7 +195,18 @@ function spawnPoof(x, y) {
     const a = rand(0, Math.PI * 2), s = rand(40, 160);
     particles.push({
       x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-      r: rand(3, 7), life: rand(0.3, 0.55), t: 0, color: theme.accent, grav: false,
+      r: rand(3, 7), life: rand(0.3, 0.55), t: 0, color: theme.mark, grav: false,
+    });
+  }
+}
+// DEVIL mode death: dissolve into black smoke
+function spawnDeathSmoke(x, y) {
+  for (let i = 0; i < 24; i++) {
+    const a = rand(-Math.PI, 0), s = rand(20, 120);
+    particles.push({
+      x: x + rand(-10, 10), y: y + rand(-14, 12), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20,
+      r: rand(3, 7), grow: rand(9, 20), life: rand(0.45, 1.0), t: 0,
+      color: "#050505", grav: false, smoke: true,
     });
   }
 }
@@ -178,20 +215,205 @@ function updateParticles(dt) {
     const p = particles[i];
     p.t += dt;
     if (p.t > p.life) { particles.splice(i, 1); continue; }
-    if (p.grav) p.vy += 1300 * dt;
+    if (p.smoke) {
+      p.r += p.grow * dt;
+      p.vx *= Math.max(0, 1 - 1.5 * dt);
+      p.vy = p.vy * Math.max(0, 1 - 0.8 * dt) - 26 * dt;
+    } else if (p.grav) p.vy += 1300 * dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
   }
 }
 function drawParticles() {
   for (const p of particles) {
-    ctx.globalAlpha = 1 - p.t / p.life;
+    ctx.globalAlpha = (p.smoke ? 0.72 : 1) * (1 - p.t / p.life);
     ctx.fillStyle = p.color;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- DEVIL mode: ash particles + parallax backdrop
+const ash = [];
+function initAsh() {
+  for (let i = 0; i < 58; i++) {
+    ash.push({
+      x: rand(0, W), y: rand(0, H), r: rand(0.7, 2.3),
+      vx: rand(-9, 9), vy: rand(-17, -4), ph: rand(0, 6.28), sp: rand(0.4, 1.1),
+    });
+  }
+}
+function updateAsh(dt, t) {
+  if (!ash.length) initAsh();
+  for (const a of ash) {
+    a.x += (a.vx + Math.sin(t * a.sp + a.ph) * 7) * dt;
+    a.y += a.vy * dt;
+    if (a.y < -6) { a.y = H + 6; a.x = rand(0, W); }
+    if (a.x < -8) a.x = W + 8; else if (a.x > W + 8) a.x = -8;
+  }
+}
+function drawAsh(t) {
+  ctx.save();
+  ctx.fillStyle = "#c9c9c9";
+  for (const a of ash) {
+    ctx.globalAlpha = 0.14 + 0.22 * (0.5 + 0.5 * Math.sin(t * a.sp * 1.7 + a.ph));
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Generated once: dead twisted trees, hanging chains, inverted crosses, occult sigils
+const DEVIL_DECOR = (() => {
+  const rng = makeRng(6661);
+  const trees = [];
+  for (let i = 0; i < 7; i++) {
+    const segs = [];
+    const grow = (x, y, ang, len, w, depth) => {
+      const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+      segs.push({ x1: x, y1: y, x2, y2, w });
+      if (depth <= 0 || len < 12) return;
+      const n = rng() < 0.35 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        grow(x2, y2, ang + (rng() - 0.5) * 1.5 + (k - (n - 1) / 2) * 0.55,
+          len * (0.6 + rng() * 0.22), w * 0.62, depth - 1);
+      }
+    };
+    grow(0, 0, -Math.PI / 2 + (rng() - 0.5) * 0.35, 150 + rng() * 60, 11 + rng() * 5, 5);
+    trees.push({ x: -140 + i * (1320 / 6) + (rng() - 0.5) * 60, y: 480 + (rng() - 0.5) * 16, segs });
+  }
+  const chains = [];
+  for (let i = 0; i < 9; i++) {
+    chains.push({
+      x: 30 + i * 118 + (rng() - 0.5) * 40, len: 90 + rng() * 240,
+      sway: 0.4 + rng() * 0.8, phase: rng() * 6.28, link: 12 + rng() * 4,
+    });
+  }
+  const crosses = [];
+  for (let i = 0; i < 5; i++) {
+    crosses.push({ x: 100 + i * 190 + (rng() - 0.5) * 60, y: 20 + rng() * 80, s: 0.75 + rng() * 0.5, tilt: (rng() - 0.5) * 0.3 });
+  }
+  const sigils = [];
+  for (let i = 0; i < 4; i++) {
+    sigils.push({ x: 130 + i * 250 + (rng() - 0.5) * 40, y: 110 + rng() * 250, r: 34 + rng() * 26, phase: rng() * 6.28, kind: i % 2 });
+  }
+  return { trees, chains, crosses, sigils };
+})();
+
+function drawSigil(s, t) {
+  const pulse = 0.26 + 0.24 * (0.5 + 0.5 * Math.sin(t * 0.9 + s.phase));
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.globalAlpha = pulse;
+  ctx.shadowBlur = 16;
+  ctx.shadowColor = s.kind === 0 ? "#8B0000" : "#EAEAEA";
+  if (s.kind === 0) {
+    ctx.strokeStyle = "#EAEAEA";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, s.r * 0.82, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const a = -Math.PI / 2 + ((i * 2) % 5) * (Math.PI * 2 / 5);
+      const x = Math.cos(a) * s.r * 0.82, y = Math.sin(a) * s.r * 0.82;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.stroke();
+  } else {
+    ctx.strokeStyle = "#8B0000";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, s.r * 0.9, 0, Math.PI * 2); ctx.stroke();
+    // inverted cross
+    ctx.beginPath();
+    ctx.moveTo(0, -s.r * 1.1); ctx.lineTo(0, s.r * 1.1);
+    ctx.moveTo(-s.r * 0.55, s.r * 0.45); ctx.lineTo(s.r * 0.55, s.r * 0.45);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, s.r * 0.45, s.r * 0.22, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawDevilBackground(t) {
+  ctx.fillStyle = "#262626";
+  ctx.fillRect(0, 0, W, H);
+
+  const px = Game.player ? Game.player.x : 480;
+  const drift = (px - 480);
+
+  // low fog wash
+  const fog = ctx.createLinearGradient(0, 0, 0, H);
+  fog.addColorStop(0, "rgba(18,18,18,0.85)");
+  fog.addColorStop(0.42, "rgba(38,38,38,0)");
+  fog.addColorStop(1, "rgba(5,5,5,0.8)");
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, 0, W, H);
+
+  // far layer: dead twisted trees
+  ctx.save();
+  ctx.translate(drift * -0.06, 0);
+  ctx.strokeStyle = "#1a1a1a";
+  ctx.lineCap = "round";
+  for (const tr of DEVIL_DECOR.trees) {
+    for (const sg of tr.segs) {
+      ctx.lineWidth = sg.w;
+      ctx.beginPath();
+      ctx.moveTo(tr.x + sg.x1, tr.y + sg.y1);
+      ctx.lineTo(tr.x + sg.x2, tr.y + sg.y2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // mid layer: inverted crosses
+  ctx.save();
+  ctx.translate(drift * -0.13, 0);
+  ctx.strokeStyle = "#0d0d0d";
+  ctx.lineCap = "butt";
+  for (const c of DEVIL_DECOR.crosses) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(Math.PI + c.tilt);
+    ctx.lineWidth = 6 * c.s;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 74 * c.s);
+    ctx.moveTo(-20 * c.s, 52 * c.s); ctx.lineTo(20 * c.s, 52 * c.s);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // sigils: pale pentagrams + crimson inverted-cross seals
+  ctx.save();
+  ctx.translate(drift * -0.1, 0);
+  for (const s of DEVIL_DECOR.sigils) drawSigil(s, t);
+  ctx.restore();
+
+  // near layer: hanging chains
+  ctx.save();
+  ctx.translate(drift * -0.2, 0);
+  ctx.strokeStyle = "#080808";
+  ctx.lineWidth = 1.8;
+  for (const ch of DEVIL_DECOR.chains) {
+    const sw = Math.sin(t * ch.sway + ch.phase) * 6;
+    for (let y = 0; y < ch.len; y += ch.link) {
+      const f = y / ch.len;
+      ctx.beginPath();
+      ctx.ellipse(ch.x + sw * f * f, y + ch.link * 0.5, ch.link * 0.28, ch.link * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- blood stains (persist until respawn)
@@ -293,7 +515,7 @@ class PopSpikes {
     const h = this.size * this.out;
     const n = Math.max(2, Math.round(this.w / 18));
     const sw = this.w / n;
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = theme.trap;
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const bx = this.x + i * sw;
@@ -343,7 +565,7 @@ class FallBlock {
   draw() {
     const r = this.rect;
     let ox = this.state === "shake" ? rand(-2, 2) : 0;
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = theme.trap;
     ctx.fillRect(r.x + ox, r.y, r.w, r.h);
     ctx.strokeStyle = theme.crack;
     ctx.lineWidth = 2;
@@ -413,7 +635,7 @@ class Crusher {
     ctx.fillStyle = theme.metal;
     ctx.fillRect(this.x + this.w / 2 - 9, this.topY, 18, this.y - this.topY + 4);
     const h = this.headRect();
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = theme.trap;
     ctx.fillRect(h.x, h.y, h.w, h.h);
     ctx.save();
     ctx.beginPath();
@@ -529,7 +751,7 @@ class StaticSpikes {
   }
   draw() {
     const n = Math.max(2, Math.round(this.w / 18)), sw = this.w / n;
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = theme.trap;
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const bx = this.x + i * sw;
@@ -552,10 +774,10 @@ class InvertZone {
   draw() {
     ctx.save();
     ctx.globalAlpha = 0.07;
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = theme.mark;
     ctx.fillRect(this.rect.x, this.rect.y, this.rect.w, this.rect.h);
     ctx.globalAlpha = 0.4;
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = theme.mark;
     ctx.font = `900 30px ${FONT}`;
     ctx.textAlign = "center";
     ctx.translate(this.rect.x + this.rect.w / 2, this.rect.y + 60);
@@ -685,7 +907,7 @@ class Spring {
   draw() {
     const comp = this.c * 6;
     const top = this.y + comp;
-    ctx.strokeStyle = theme.accent;
+    ctx.strokeStyle = theme.mark;
     ctx.lineWidth = 3;
     ctx.beginPath();
     const coils = 3;
@@ -695,7 +917,7 @@ class Spring {
       if (i === 0) ctx.moveTo(this.x + 6, yy); else ctx.lineTo(xx, yy);
     }
     ctx.stroke();
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = theme.mark;
     roundRect(this.x, top, this.w, 7, 3); ctx.fill();
   }
 }
@@ -737,7 +959,7 @@ class Saw {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spin);
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = theme.trap;
     const teeth = 10;
     ctx.beginPath();
     for (let i = 0; i < teeth; i++) {
@@ -860,18 +1082,18 @@ class Teleporter {
   _portal(r) {
     ctx.save();
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
-    ctx.strokeStyle = theme.accent;
+    ctx.strokeStyle = theme.mark;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.ellipse(0, 0, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 0.18;
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = theme.mark;
     ctx.beginPath();
     ctx.ellipse(0, 0, r.w / 2 - 2, r.h / 2 - 2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 0.7;
-    ctx.strokeStyle = theme.accent;
+    ctx.strokeStyle = theme.mark;
     ctx.lineWidth = 2;
     for (let i = 0; i < 3; i++) {
       const a = this.t * 2 + i * 2.1;
@@ -906,7 +1128,7 @@ class Button {
   draw() {
     ctx.fillStyle = theme.metal;
     ctx.fillRect(this.x + 4, this.y + 4, this.w - 8, this.h);
-    ctx.fillStyle = this.pressed ? theme.accent : theme.ink;
+    ctx.fillStyle = this.pressed ? theme.mark : theme.ink;
     roundRect(this.x, this.y + this.dip * 5, this.w, 7, 3); ctx.fill();
   }
 }
@@ -936,7 +1158,7 @@ class Gate {
     const c = this._cur();
     ctx.fillStyle = theme.ink;
     ctx.fillRect(c.x, c.y, c.w, c.h);
-    ctx.fillStyle = theme.accent;
+    ctx.fillStyle = theme.mark;
     for (let i = 0; i < 3; i++) ctx.fillRect(c.x + c.w / 2 - 2, c.y + 10 + i * (c.h / 3), 4, c.h / 6);
   }
 }
@@ -1000,7 +1222,7 @@ class Pendulum {
     // spiked bob
     ctx.save();
     ctx.translate(b.x, b.y);
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = theme.trap;
     const teeth = 8;
     ctx.beginPath();
     for (let i = 0; i < teeth; i++) {
@@ -1047,7 +1269,6 @@ class Turret {
 
 // ---------------------------------------------------------------- door
 function drawDoorShape(x, y, w, h, color = null) {
-  ctx.fillStyle = color || theme.door;
   ctx.beginPath();
   ctx.moveTo(x, y + h);
   ctx.lineTo(x, y + 14);
@@ -1055,6 +1276,28 @@ function drawDoorShape(x, y, w, h, color = null) {
   ctx.quadraticCurveTo(x + w, y, x + w, y + 14);
   ctx.lineTo(x + w, y + h);
   ctx.closePath();
+  if (!color && isDevilTheme()) {
+    // dark arch with a crimson glowing rim and pale sigil mark
+    ctx.fillStyle = "#050505";
+    ctx.fill();
+    ctx.save();
+    ctx.strokeStyle = "#8B0000";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#8B0000";
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = "#EAEAEA";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y + 16); ctx.lineTo(x + w / 2, y + h - 16);
+    ctx.moveTo(x + w / 2 - 7, y + h - 26); ctx.lineTo(x + w / 2 + 7, y + h - 26);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  ctx.fillStyle = color || theme.door;
   ctx.fill();
   ctx.fillStyle = theme.paper;
   ctx.beginPath();
@@ -1081,8 +1324,8 @@ class FakeDoor {
   draw() {
     drawDoorShape(this.x, this.y, this.w, this.h);
     if (this.label) {
-      ctx.fillStyle = theme.ink;
-      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = isDevilTheme() ? "#9a9a9a" : theme.ink;
+      ctx.globalAlpha = 0.6;
       ctx.font = `italic 15px ${FONT}`;
       ctx.textAlign = "center";
       ctx.fillText(this.label, this.x + this.w / 2, this.y - 12);
@@ -1159,8 +1402,8 @@ class Note {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.fillStyle = theme.ink;
-    ctx.globalAlpha = 0.36;
+    ctx.fillStyle = isDevilTheme() ? "#9a9a9a" : theme.ink;
+    ctx.globalAlpha = isDevilTheme() ? 0.6 : 0.36;
     ctx.font = `italic ${this.size}px Georgia, serif`;
     ctx.textAlign = "center";
     ctx.fillText(this.text, 0, 0);
@@ -1183,9 +1426,11 @@ const LEVELS = [
       door: new Door([{ x: 876, y: 416 }]),
       solids: [floorSeg(0, 400), floorSeg(500, 960), wallL(), wallR()],
       traps: [
+        new FakeDoor(270, 416, { label: "totally real" }),
         new CollapseFloor(R(400, 480, 100, 60), R(330, 300, 30, 180)),
-        new PopSpikes(760, 480, 80, R(708, 330, 26, 150), { delay: 0.06 }),
-        new Note(210, 430, "just walk to the door :)"),
+        new FallBlock(R(570, 40, 64, 42), R(530, 200, 120, 280), { shakeTime: 0.06 }),
+        new PopSpikes(760, 480, 80, R(708, 330, 26, 150), { delay: 0.04 }),
+        new Note(165, 430, "just walk to the door :)"),
       ],
     }),
   },
@@ -1197,6 +1442,7 @@ const LEVELS = [
       door: new Door([{ x: 876, y: 416 }]),
       solids: [floorSeg(0, 200), floorSeg(760, 960), wallL(), wallR()],
       traps: [
+        new FallBlock(R(150, 40, 64, 42), R(110, 220, 100, 260), { shakeTime: 0.04 }),
         new CrumblePlatform(R(270, 408, 92, 16), { delay: 0.32 }),
         new CrumblePlatform(R(430, 360, 92, 16), { delay: 0.32 }),
         new CrumblePlatform(R(590, 408, 92, 16), { delay: 0.18 }),
@@ -1214,12 +1460,13 @@ const LEVELS = [
       door: new Door([{ x: 880, y: 416 }]),
       solids: [floorSeg(0, 960), wallL(), wallR()],
       traps: [
+        new FallBlock(R(110, 40, 60, 42), R(60, 220, 70, 260), { shakeTime: 0.03 }),
         new PopSpikes(220, 480, 64, null, { period: 1.7, phase: 0.0, holdOut: 0.75 }),
         new PopSpikes(330, 480, 64, null, { period: 1.7, phase: 0.28, holdOut: 0.75 }),
         new PopSpikes(440, 480, 64, null, { period: 1.7, phase: 0.56, holdOut: 0.75 }),
         new PopSpikes(550, 480, 64, null, { period: 1.7, phase: 0.84, holdOut: 0.75 }),
         new PopSpikes(660, 480, 64, null, { period: 1.7, phase: 1.12, holdOut: 0.75 }),
-        new PopSpikes(790, 480, 76, R(742, 330, 18, 150), { delay: 0.05 }),
+        new PopSpikes(790, 480, 76, R(742, 330, 18, 150), { delay: 0.02 }),
         new Note(120, 420, "find the rhythm", { angle: 0.04 }),
       ],
     }),
@@ -1232,11 +1479,13 @@ const LEVELS = [
       door: new Door([{ x: 876, y: 416 }]),
       solids: [floorSeg(0, 960), roof(40), wallL(), wallR()],
       traps: [
+        new PopSpikes(130, 480, 60, R(75, 380, 20, 100), { delay: 0.03 }),
         new FallBlock(R(200, 40, 64, 42), R(180, 200, 104, 280)),
         new FallBlock(R(360, 40, 64, 42), R(340, 200, 104, 280)),
         new FallBlock(R(520, 40, 64, 42), R(500, 200, 104, 280)),
+        new FallBlock(R(600, 40, 60, 42), R(550, 220, 40, 260), { shakeTime: 0.28 }),
         new FallBlock(R(680, 40, 64, 42), R(660, 200, 104, 280)),
-        new FallBlock(R(820, 40, 76, 42), R(770, 200, 40, 280), { shakeTime: 0.04 }),
+        new FallBlock(R(820, 40, 76, 42), R(770, 200, 40, 280), { shakeTime: 0.02 }),
         new Note(120, 100, "look up.", { size: 14 }),
       ],
     }),
@@ -1249,9 +1498,11 @@ const LEVELS = [
       door: new Door([{ x: 884, y: 416 }]),
       solids: [floorSeg(0, 300), floorSeg(620, 960), wallL(), wallR()],
       traps: [
+        new FakeDoor(200, 416, { label: "shortcut" }),
         new MovingPlatform(R(300, 452, 100, 16), { toX: 520, speed: 95, pause: 0.5 }),
-        new Note(160, 430, "hop on. free ride :)"),
-        new PopSpikes(806, 480, 70, R(706, 330, 18, 150), { delay: 0.05 }),
+        new FallBlock(R(690, 40, 64, 42), R(640, 220, 110, 280), { shakeTime: 0.05 }),
+        new Note(120, 430, "hop on. free ride :)"),
+        new PopSpikes(806, 480, 70, R(706, 330, 18, 150), { delay: 0.03 }),
       ],
     }),
   },
@@ -1785,6 +2036,11 @@ const Game = {
   winNewBest: false,
   runDeaths: 0,
   runFull: false,
+  flash: 0,
+  deathX: 0,
+  deathY: 0,
+  blinkT: 0,
+  eyeTrail: [],
 
   shake(amt, t) {
     if (reducedMotion) return;
@@ -1832,6 +2088,7 @@ const Game = {
 
   spawnPlayer() {
     const s = this.level.spawn;
+    this.eyeTrail = [];
     this.player = {
       x: s.x, y: s.y, w: 26, h: 32,
       vx: 0, vy: 0,
@@ -1870,11 +2127,20 @@ const Game = {
     saveProgress();
     updateDeathHud();
     AudioFX.death();
-    spawnBlood(x, y);
+    if (isDevilTheme()) {
+      // dissolve into black smoke + crimson splatter + screen flash
+      spawnDeathSmoke(x, y);
+      spawnBlood(x, y);
+      this.flash = 1;
+    } else {
+      spawnBlood(x, y);
+    }
     addStain(x, Math.min(y + 20, 478));
-    this.shake(9, 0.3);
+    this.shake(isDevilTheme() ? 12 : 9, isDevilTheme() ? 0.4 : 0.3);
     this.state = "dead";
     this.deathT = 0;
+    this.deathX = x;
+    this.deathY = y;
     this.deathLine = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
   },
 
@@ -1910,7 +2176,12 @@ const Game = {
     this.time += dt;
     this.shakeT = Math.max(0, this.shakeT - dt);
     if (this.shakeT <= 0) this.shakeAmt = 0;
+    this.flash = Math.max(0, this.flash - dt * 2.6);
     updateParticles(dt);
+    if (isDevilTheme()) {
+      this.blinkT += dt;
+      updateAsh(dt, this.time);
+    }
 
     if (this.wipeDir !== 0) {
       this.wipe += this.wipeDir * dt * 3;
@@ -2038,16 +2309,13 @@ const Game = {
     }
 
     if (p.y > H + 40) {
-      this.deaths++;
-      this.runDeaths++;
-      saveProgress();
-      updateDeathHud();
-      AudioFX.death();
-      this.state = "dead";
-      this.deathT = 0;
-      this.deathLine = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
-      this.shake(6, 0.25);
+      this.die(p.x + p.w / 2, H - 10);
       return;
+    }
+
+    if (isDevilTheme()) {
+      this.eyeTrail.push({ x: p.x, y: p.y, t: this.time, face: p.face });
+      if (this.eyeTrail.length > 8) this.eyeTrail.shift();
     }
 
     if (this.level.door.playerWins(p)) this.winLevel();
@@ -2055,9 +2323,10 @@ const Game = {
 
   // ============================================================== draw
   draw() {
+    const devil = isDevilTheme();
     ctx.save();
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = theme.paper;
+    ctx.fillStyle = devil ? "#050505" : theme.paper;
     ctx.fillRect(0, 0, W, H);
 
     if (this.shakeAmt > 0) {
@@ -2065,12 +2334,16 @@ const Game = {
     }
 
     if (this.level) {
-      ctx.strokeStyle = theme.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= W; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-      for (let y = 0; y <= H; y += 48) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-      ctx.stroke();
+      if (devil) {
+        drawDevilBackground(this.time);
+      } else {
+        ctx.strokeStyle = theme.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+        for (let y = 0; y <= H; y += 48) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+        ctx.stroke();
+      }
 
       ctx.save();
       ctx.globalAlpha = 0.55;
@@ -2092,22 +2365,46 @@ const Game = {
 
       for (const t of this.level.traps) t.draw();
 
-      if (this.state === "play" || this.state === "win" || this.state === "betweenLevels") this.drawPlayer();
+      if (this.state === "play" || this.state === "win" || this.state === "betweenLevels" ||
+          (this.state === "dead" && devil && this.deathT < 0.42)) this.drawPlayer();
 
       drawParticles();
+      if (devil) drawAsh(this.time);
 
-      // vignette
-      const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, H * 0.95);
-      vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, theme.vignette);
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, W, H);
+      // vignette (heavy in DEVIL mode for a claustrophobic frame)
+      if (devil) {
+        const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 1.02);
+        vg.addColorStop(0, "rgba(0,0,0,0)");
+        vg.addColorStop(0.52, "rgba(0,0,0,0.36)");
+        vg.addColorStop(1, "rgba(0,0,0,0.95)");
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, H * 0.95);
+        vg.addColorStop(0, "rgba(0,0,0,0)");
+        vg.addColorStop(1, theme.vignette);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, W, H);
+      }
 
+      // death flash: crimson + pale white burst
+      if (devil && this.flash > 0.001) {
+        ctx.save();
+        ctx.fillStyle = "#8B0000";
+        ctx.globalAlpha = this.flash * 0.5;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#EAEAEA";
+        ctx.globalAlpha = this.flash * 0.32;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+
+      const textFont = devil ? SERIF : FONT;
       if (this.state === "dead" || this.state === "respawning") {
         const a = clamp(this.deathT * 4, 0, 1);
         ctx.globalAlpha = a;
-        ctx.fillStyle = theme.danger;
-        ctx.font = `900 58px ${FONT}`;
+        ctx.fillStyle = devil ? "#8B0000" : theme.danger;
+        ctx.font = `900 ${devil ? 50 : 58}px ${textFont}`;
         ctx.textAlign = "center";
         const wob = Math.sin(this.time * 30) * 2 * (1 - this.deathT);
         ctx.fillText(this.deathLine, W / 2 + wob, H / 2 - 30);
@@ -2117,13 +2414,13 @@ const Game = {
       if (this.state === "win" || this.state === "betweenLevels") {
         const a = clamp(this.winT * 5, 0, 1);
         ctx.globalAlpha = a;
-        ctx.fillStyle = theme.accent;
-        ctx.font = `900 52px ${FONT}`;
+        ctx.fillStyle = devil ? "#EAEAEA" : theme.accent;
+        ctx.font = `900 ${devil ? 44 : 52}px ${textFont}`;
         ctx.textAlign = "center";
         const last = !this.endless && this.levelIndex + 1 >= LEVELS.length;
         ctx.fillText(last ? "WHAT?!" : "FINE. NEXT.", W / 2, H / 2 - 40);
-        ctx.font = `700 20px ${FONT}`;
-        ctx.fillStyle = theme.ink;
+        ctx.font = `700 ${devil ? 18 : 20}px ${textFont}`;
+        ctx.fillStyle = devil ? "#bdbdbd" : theme.ink;
         ctx.globalAlpha = a * 0.75;
         const timeMsg = fmtTime(this.levelT) + (this.winNewBest && !this.endless ? " · NEW BEST" : "");
         ctx.fillText(timeMsg, W / 2, H / 2 - 4);
@@ -2145,15 +2442,23 @@ const Game = {
 
   drawPlayer() {
     const p = this.player;
+    const devil = isDevilTheme();
+    const dying = this.state === "dead" && devil;
+    if (dying && this.deathT > 0.42) return;
     const squashY = p.squash > 0 ? 1 - p.squash * 2.2 : 1;
     const stretchY = !p.grounded ? clamp(1 + Math.abs(p.vy) / 2600, 1, 1.18) : squashY;
     const sx = 1 / stretchY;
     const cx = p.x + p.w / 2, by = p.y + p.h;
 
-    // ground shadow
-    if (p.grounded) {
+    if (dying) {
       ctx.save();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = clamp(1 - this.deathT / 0.42, 0, 1);
+    }
+
+    // ground shadow
+    if (p.grounded && !dying) {
+      ctx.save();
+      ctx.globalAlpha = devil ? 0.75 : 0.5;
       ctx.fillStyle = theme.shadow;
       ctx.beginPath();
       ctx.ellipse(cx, by + 2, p.w * 0.6, 4, 0, 0, Math.PI * 2);
@@ -2161,28 +2466,78 @@ const Game = {
       ctx.restore();
     }
 
+    // DEVIL mode: glowing eye trail echoes
+    if (devil && !dying) {
+      ctx.save();
+      ctx.fillStyle = "#EAEAEA";
+      for (const tr of this.eyeTrail) {
+        const age = this.time - tr.t;
+        if (age <= 0.01 || age > 0.16) continue;
+        ctx.globalAlpha = (1 - age / 0.16) * 0.4;
+        for (const ex of [-5, 6]) {
+          ctx.beginPath();
+          ctx.ellipse(tr.x + p.w / 2 + ex + tr.face * 3, tr.y + 11, 3.4, 4.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(sx, stretchY);
 
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = devil ? "#050505" : theme.ink;
     roundRect(-p.w / 2, -p.h, p.w, p.h, 7);
     ctx.fill();
 
     const lookX = p.face * 3;
     const lookY = clamp(p.vy / 700, -2.5, 2.5);
-    ctx.fillStyle = theme.paper;
-    ctx.beginPath();
-    ctx.ellipse(-5 + lookX, -p.h + 11, 4.6, 5.6, 0, 0, Math.PI * 2);
-    ctx.ellipse(6 + lookX, -p.h + 11, 4.6, 5.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = theme.ink;
-    ctx.beginPath();
-    ctx.arc(-5 + lookX + p.face * 1.4, -p.h + 11 + lookY, 2, 0, Math.PI * 2);
-    ctx.arc(6 + lookX + p.face * 1.4, -p.h + 11 + lookY, 2, 0, Math.PI * 2);
-    ctx.fill();
+    const ex1 = -5 + lookX, ex2 = 6 + lookX, ey = -p.h + 11;
+
+    if (devil) {
+      // glowing pale eyes that blink
+      const blink = ((this.blinkT + 1.1) % 3.6) > 3.44;
+      if (!dying) {
+        if (blink) {
+          ctx.strokeStyle = "#EAEAEA";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ex1 - 4, ey); ctx.lineTo(ex1 + 4, ey);
+          ctx.moveTo(ex2 - 4, ey); ctx.lineTo(ex2 + 4, ey);
+          ctx.stroke();
+        } else {
+          ctx.save();
+          ctx.shadowColor = "rgba(234,234,234,0.95)";
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = "#EAEAEA";
+          ctx.beginPath();
+          ctx.ellipse(ex1, ey, 4.2, 5.4, 0, 0, Math.PI * 2);
+          ctx.ellipse(ex2, ey, 4.2, 5.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = "#050505";
+          ctx.beginPath();
+          ctx.ellipse(ex1 + p.face * 1.2, ey + lookY, 1.3, 3.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(ex2 + p.face * 1.2, ey + lookY, 1.3, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      ctx.fillStyle = theme.paper;
+      ctx.beginPath();
+      ctx.ellipse(ex1, ey, 4.6, 5.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex2, ey, 4.6, 5.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = theme.ink;
+      ctx.beginPath();
+      ctx.arc(ex1 + p.face * 1.4, ey + lookY, 2, 0, Math.PI * 2);
+      ctx.arc(ex2 + p.face * 1.4, ey + lookY, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
+    if (dying) ctx.restore();
 
     if (p.grounded && Math.abs(p.vx) > 180 && Math.random() < 0.25) {
       spawnDust(p.x + p.w / 2 - p.face * 10, p.y + p.h, 1);
@@ -2455,6 +2810,8 @@ document.getElementById("play-btn").addEventListener("click", () => startGame(0)
 document.getElementById("end-menu-btn").addEventListener("click", showMenu);
 document.getElementById("endless-btn").addEventListener("click", startEndless);
 document.getElementById("reset-btn").addEventListener("click", resetProgress);
+const devilBtn = document.getElementById("devil-btn");
+if (devilBtn) devilBtn.addEventListener("click", () => applyTheme(currentMode() === "devil" ? "dark" : "devil"));
 document.getElementById("pause-resume-btn").addEventListener("click", () => Game.setPaused(false));
 document.getElementById("pause-menu-btn").addEventListener("click", showMenu);
 

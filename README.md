@@ -35,13 +35,15 @@ On mobile the game goes fullscreen with floating, translucent touch controls: mo
 
 ## Features
 
-- **30 handcrafted levels** with a smooth difficulty curve and a fresh mechanic introduced every few stages
+- **30 handcrafted levels** with a fresh mechanic introduced every few stages
+- **Unexpected traps from level 1**: fake doors, ambush falling blocks, and triggered pop spikes start right away, and the early levels keep getting meaner
 - **20 trap types:** collapsing floors, pop spikes, falling blocks, crushers, crumbling platforms, sliding floor gaps, static spikes, inverted controls, moving platforms, conveyor belts, springs, spinning saws, telegraphed lasers, teleporters, buttons, gates, blinking platforms, pendulums, turrets, and fake doors
 - **Endless mode** with random traps that get faster and denser as you go, plus a best-stage record
 - **Per-level timer** with best times, and a fewest-deaths record for a full 30-level run
 - **Pause menu** (P / Esc or the top-bar pause button) with resume and back-to-menu
 - **Reset progress** button on the menu (clears unlocks, deaths, best times, and endless best)
 - **Dark & light themes** with a one-tap toggle (remembers your choice, respects system preference)
+- **DEVIL custom mode**: a LIMBO-style occult-horror visual mode. Use the DEVIL MODE button on the menu, or press T to cycle to it. Pitch-black silhouettes, charcoal mid-grounds, crimson traps and occult marks, a heavy vignette, parallax dead trees, hanging chains, inverted crosses and glowing sigils, floating ash, a black player silhouette with glowing blinking eyes, and a death effect with screen shake, red/white flash, black smoke and crimson splatter. The menu gets a distressed serif look and a glowing pentagram emblem
 - **Mute state is saved** between visits
 - **Mobile-first fullscreen** layout that scales to any screen with safe-area-aware floating controls
 - Clean, juicy presentation: easing, screen shake, particles, blood stains, a circular scene-wipe transition, and a non-purple amber palette

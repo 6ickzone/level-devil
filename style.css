@@ -439,3 +439,208 @@ button.btn-secondary:active { transform: translateY(2px); }
   .grid-label, #level-grid, .menu-deaths, .controls-hint { display: none; }
   .subtitle { margin-bottom: 14px; }
 }
+
+/* ============================================================
+   DEVIL custom mode — monochrome occult horror (LIMBO-like)
+   ============================================================ */
+[data-theme="devil"] {
+  --bg: #0b0b0b;
+  --bg2: #121212;
+  --stage: #050505;
+  --fg: #EAEAEA;
+  --muted: #8b8b8b;
+  --line: rgba(234, 234, 234, 0.14);
+  --panel: rgba(18, 18, 18, 0.82);
+  --glass: rgba(5, 5, 5, 0.78);
+  --accent: #EAEAEA;
+  --accent-press: #8B0000;
+  --danger: #8B0000;
+  --shadow: 0 0 0 1px #1a1a1a, 0 0 70px rgba(139, 0, 0, 0.28);
+}
+
+[data-theme="devil"] html,
+[data-theme="devil"] body,
+html[data-theme="devil"] body {
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  letter-spacing: 0.04em;
+}
+html[data-theme="devil"] body {
+  background:
+    radial-gradient(ellipse 100% 80% at 50% 45%, #171717 0%, #0a0a0a 55%, #000 100%);
+}
+html[data-theme="devil"] canvas#game {
+  background: #050505;
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+}
+@media (pointer: coarse) {
+  html[data-theme="devil"] canvas#game { border-radius: 0; box-shadow: none; }
+}
+
+/* sharp, dead UI chrome */
+html[data-theme="devil"] .ic-btn,
+html[data-theme="devil"] .tc-btn {
+  border-radius: 2px;
+  border-color: rgba(234, 234, 234, 0.18);
+  color: #EAEAEA;
+}
+html[data-theme="devil"] .tc-btn { border-radius: 50%; border-color: rgba(139, 0, 0, 0.65); }
+html[data-theme="devil"] .ic-btn:hover { border-color: #8B0000; color: #EAEAEA; box-shadow: 0 0 14px rgba(139, 0, 0, 0.5); }
+html[data-theme="devil"] .tc-btn.held,
+html[data-theme="devil"] .tc-btn:active { background: #8B0000; border-color: #8B0000; color: #EAEAEA; }
+
+html[data-theme="devil"] #hud { font-family: "Cinzel", Georgia, serif; letter-spacing: 0.08em; }
+html[data-theme="devil"] .pill {
+  border-radius: 2px;
+  background: #8B0000;
+  color: #EAEAEA;
+  box-shadow: 0 0 14px rgba(139, 0, 0, 0.55);
+}
+html[data-theme="devil"] .skull { color: #8B0000; opacity: 1; }
+html[data-theme="devil"] #hud-levelname { color: #EAEAEA; opacity: 0.72; }
+
+/* overlays: charcoal mist + heavy radial vignette */
+html[data-theme="devil"] #menu,
+html[data-theme="devil"] #end-screen,
+html[data-theme="devil"] #pause-overlay {
+  border-radius: 2px;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%, #1c1c1c 0%, #101010 52%, #050505 100%);
+}
+html[data-theme="devil"] #menu::after,
+html[data-theme="devil"] #end-screen::after,
+html[data-theme="devil"] #pause-overlay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 34%, rgba(0, 0, 0, 0.55) 70%, rgba(0, 0, 0, 0.96) 100%);
+  z-index: 2;
+}
+html[data-theme="devil"] .menu-inner { position: relative; z-index: 3; }
+@media (pointer: coarse) {
+  html[data-theme="devil"] #menu,
+  html[data-theme="devil"] #end-screen,
+  html[data-theme="devil"] #pause-overlay { border-radius: 0; }
+}
+
+/* menu emblem replaces the cartoon face */
+.devil-emblem { display: none; }
+.devil-sub { display: none; }
+html[data-theme="devil"] .devil-face { display: none; }
+html[data-theme="devil"] .normal-sub { display: none; }
+html[data-theme="devil"] .devil-sub { display: block; letter-spacing: 0.18em; text-transform: uppercase; font-size: clamp(10px, 2vw, 13px); color: #9a9a9a; }
+html[data-theme="devil"] .devil-emblem {
+  display: block;
+  margin-bottom: 6px;
+  color: #EAEAEA;
+  filter: drop-shadow(0 0 10px rgba(234, 234, 234, 0.35)) drop-shadow(0 0 22px rgba(139, 0, 0, 0.75));
+  animation: emblemPulse 4.5s ease-in-out infinite;
+}
+@keyframes emblemPulse {
+  0%, 100% { opacity: 0.82; transform: scale(1); filter: drop-shadow(0 0 8px rgba(234, 234, 234, 0.28)) drop-shadow(0 0 18px rgba(139, 0, 0, 0.6)); }
+  50% { opacity: 1; transform: scale(1.035); filter: drop-shadow(0 0 14px rgba(234, 234, 234, 0.5)) drop-shadow(0 0 30px rgba(139, 0, 0, 0.95)); }
+}
+
+/* distressed serif title */
+html[data-theme="devil"] .title {
+  font-family: "Metal Mania", "Cinzel", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  gap: 10px;
+  filter: drop-shadow(0 0 18px rgba(139, 0, 0, 0.55));
+}
+html[data-theme="devil"] .t-fable { color: #EAEAEA; text-shadow: 0 0 18px rgba(234, 234, 234, 0.25); }
+html[data-theme="devil"] .t-devil { color: #8B0000; text-shadow: 0 0 22px rgba(139, 0, 0, 0.85); }
+html[data-theme="devil"] .subtitle { font-family: "Cinzel", Georgia, serif; }
+
+/* buttons: sharp, black and blood */
+html[data-theme="devil"] button#play-btn,
+html[data-theme="devil"] button#end-menu-btn,
+html[data-theme="devil"] button#pause-resume-btn {
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: #EAEAEA;
+  background: #0a0a0a;
+  border: 1px solid #8B0000;
+  border-radius: 2px;
+  box-shadow: 0 0 22px rgba(139, 0, 0, 0.45), inset 0 0 18px rgba(139, 0, 0, 0.18);
+  transition: transform 0.12s ease, background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+}
+html[data-theme="devil"] button#play-btn:hover,
+html[data-theme="devil"] button#end-menu-btn:hover,
+html[data-theme="devil"] button#pause-resume-btn:hover {
+  background: #8B0000;
+  color: #fff;
+  filter: none;
+  box-shadow: 0 0 34px rgba(139, 0, 0, 0.8);
+}
+html[data-theme="devil"] button#play-btn:active,
+html[data-theme="devil"] button#end-menu-btn:active,
+html[data-theme="devil"] button#pause-resume-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 0 14px rgba(139, 0, 0, 0.6);
+}
+html[data-theme="devil"] button.btn-secondary {
+  font-family: "Cinzel", Georgia, serif;
+  letter-spacing: 0.18em;
+  color: #cfcfcf;
+  background: rgba(10, 10, 10, 0.85);
+  border: 1px solid rgba(234, 234, 234, 0.16);
+  border-radius: 2px;
+}
+html[data-theme="devil"] button.btn-secondary:hover { border-color: #8B0000; color: #EAEAEA; box-shadow: 0 0 18px rgba(139, 0, 0, 0.45); }
+html[data-theme="devil"] .devil-btn[aria-pressed="true"] {
+  border-color: #8B0000;
+  color: #EAEAEA;
+  background: #1a0303;
+  box-shadow: 0 0 20px rgba(139, 0, 0, 0.55);
+}
+html[data-theme="devil"] .text-btn { font-family: "Cinzel", Georgia, serif; color: #7c7c7c; letter-spacing: 0.16em; }
+html[data-theme="devil"] .text-btn:hover { color: #EAEAEA; border-bottom-color: #8B0000; }
+html[data-theme="devil"] .pause-title,
+html[data-theme="devil"] .end-title {
+  font-family: "Metal Mania", "Cinzel", Georgia, serif;
+  font-weight: 400;
+  color: #EAEAEA;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 22px rgba(139, 0, 0, 0.75);
+}
+html[data-theme="devil"] .pause-sub,
+html[data-theme="devil"] .end-sub,
+html[data-theme="devil"] .end-run,
+html[data-theme="devil"] .menu-deaths,
+html[data-theme="devil"] .controls-hint,
+html[data-theme="devil"] .grid-label { color: #8b8b8b; }
+html[data-theme="devil"] .grid-label { letter-spacing: 0.32em; }
+html[data-theme="devil"] #level-grid button {
+  font-family: "Cinzel", Georgia, serif;
+  border-radius: 2px;
+  color: #d6d6d6;
+  background: rgba(10, 10, 10, 0.8);
+  border-color: rgba(234, 234, 234, 0.12);
+}
+html[data-theme="devil"] #level-grid button:hover:not(:disabled) {
+  border-color: #8B0000;
+  color: #EAEAEA;
+  box-shadow: 0 0 14px rgba(139, 0, 0, 0.5);
+}
+html[data-theme="devil"] #level-grid button.done {
+  background: #8B0000;
+  border-color: #8B0000;
+  color: #EAEAEA;
+  box-shadow: 0 0 14px rgba(139, 0, 0, 0.55);
+}
+html[data-theme="devil"] #rotate-hint {
+  border-radius: 2px;
+  font-family: "Cinzel", Georgia, serif;
+  color: #EAEAEA;
+  background: rgba(5, 5, 5, 0.85);
+  border-color: rgba(139, 0, 0, 0.6);
+}
+html[data-theme="devil"] .hint { color: #7d7d7d; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="devil"] .devil-emblem { animation: none; }
+}

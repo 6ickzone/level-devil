@@ -7,7 +7,7 @@
 <title>FABLEDEVIL — a clean little rage game</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Cinzel:wght@400;600;700;900&family=Metal+Mania&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -38,6 +38,14 @@
   <!-- MENU -->
   <div id="menu">
     <div class="menu-inner">
+      <div class="devil-emblem" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="124" height="124">
+          <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-width="1"/>
+          <path d="M60 14 L96.2 64.4 L31.6 37.1 L88.4 37.1 L23.8 64.4 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M60 48 L60 78 M50 62 L70 62" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+      </div>
       <div class="devil-face">
         <div class="horn left"></div>
         <div class="horn right"></div>
@@ -48,9 +56,11 @@
         </div>
       </div>
       <h1 class="title"><span class="t-fable">FABLE</span><span class="t-devil">DEVIL</span></h1>
-      <p class="subtitle">a clean little rage game. promise. <span class="wink">;)</span></p>
+      <p class="subtitle normal-sub">a clean little rage game. promise. <span class="wink">;)</span></p>
+      <p class="subtitle devil-sub">the dark remembers your name.</p>
       <button id="play-btn">PLAY</button>
       <button id="endless-btn" class="btn-secondary">ENDLESS MODE</button>
+      <button id="devil-btn" class="btn-secondary devil-btn" aria-pressed="false">DEVIL MODE</button>
       <div class="grid-label">levels</div>
       <div id="level-grid"></div>
       <p class="menu-deaths">total deaths: <span id="menu-deaths">0</span></p>
