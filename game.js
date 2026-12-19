@@ -72,9 +72,17 @@ function applyTheme(mode, save = true) {
     db.textContent = mode === "devil" ? "DEVIL MODE: ON" : "DEVIL MODE";
     db.setAttribute("aria-pressed", mode === "devil" ? "true" : "false");
   }
+  // lock the light/dark toggle while DEVIL Mode is active, restore it when off
+  const tb = document.getElementById("btn-theme");
+  if (tb) {
+    tb.classList.toggle("hidden", mode === "devil");
+    tb.disabled = mode === "devil";
+    tb.setAttribute("aria-hidden", mode === "devil" ? "true" : "false");
+  }
 }
 function currentMode() { return document.documentElement.getAttribute("data-theme") || "dark"; }
 function toggleTheme() {
+  if (currentMode() === "devil") return;
   const i = THEME_ORDER.indexOf(currentMode());
   applyTheme(THEME_ORDER[(i + 1) % THEME_ORDER.length]);
 }
@@ -3205,28 +3213,45 @@ function setMuteIcon(muted) {
   const el = document.getElementById("ic-mute");
   if (el) el.innerHTML = muted ? VOL_OFF : VOL_ON;
 }
+function fsElement() {
+  const d = document;
+  return d.fullscreenElement || d.webkitFullscreenElement || d.msFullscreenElement || null;
+}
 function setFsIcon() {
   const el = document.getElementById("ic-fs");
-  if (el) el.innerHTML = document.fullscreenElement ? FS_ON : FS_OFF;
+  if (el) el.innerHTML = fsElement() ? FS_ON : FS_OFF;
 }
-function toggleFullscreen() {
+async function toggleFullscreen() {
   const d = document;
   const el = d.documentElement;
   try {
-    if (!d.fullscreenElement) {
-      (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen)?.call(el);
+    if (!fsElement()) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) await req.call(el);
+      // on phones, try to lock to landscape once we are in fullscreen
+      if (IS_TOUCH && screen.orientation && screen.orientation.lock) {
+        try { await screen.orientation.lock("landscape"); } catch {}
+      }
     } else {
-      (d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen)?.call(d);
+      const exit = d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen;
+      if (exit) await exit.call(d);
+      try { if (IS_TOUCH && screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch {}
     }
   } catch {}
+  setFsIcon();
+  fit();
+  setTimeout(fit, 120);
 }
-document.addEventListener("fullscreenchange", () => { setFsIcon(); fit(); });
+const onFsChange = () => { setFsIcon(); fit(); setTimeout(fit, 80); };
+document.addEventListener("fullscreenchange", onFsChange);
+document.addEventListener("webkitfullscreenchange", onFsChange);
+document.addEventListener("MSFullscreenChange", onFsChange);
 
 // rotate hint button: go fullscreen, lock landscape, or rotate the app with CSS as a fallback
 async function rotateToLandscape() {
   const d = document;
   try {
-    if (!d.fullscreenElement) {
+    if (!fsElement()) {
       const el = d.documentElement;
       const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
       if (req) await req.call(el);
@@ -3331,7 +3356,7 @@ function resetProgress() {
 
 function beginGame(def, index) {
   AudioFX.init();
-  if (IS_TOUCH && !document.fullscreenElement) toggleFullscreen();
+  if (IS_TOUCH && !fsElement()) toggleFullscreen();
   menuEl.classList.add("hidden");
   endEl.classList.add("hidden");
   pauseEl.classList.add("hidden");

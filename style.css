@@ -60,8 +60,24 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
+  width: 100vw;
   height: 100dvh;
+}
+
+/* real fullscreen: fill the whole viewport cleanly on desktop and mobile */
+html:fullscreen,
+html:-webkit-full-screen,
+html:-moz-full-screen {
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+}
+html:fullscreen body,
+html:-webkit-full-screen body,
+html:-moz-full-screen body {
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
 }
 
 canvas#game {
@@ -110,7 +126,7 @@ canvas#game {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 14px 18px;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 14px max(18px, env(safe-area-inset-left));
   pointer-events: none;
   font-weight: 700;
   z-index: 5;
@@ -135,7 +151,22 @@ canvas#game {
   text-transform: uppercase;
   opacity: 0.85;
 }
-.hud-right { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 194px; /* keep timer + BEST clear of the top-right pause button */
+  font-size: 15px;
+}
+@media (pointer: coarse) {
+  .hud-right { gap: 6px; margin-right: 190px; }
+  #hud-levelname {
+    max-width: 18vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .skull { font-size: 18px; opacity: 0.8; }
 .hint {
   margin-left: 10px;
@@ -184,11 +215,15 @@ canvas#game {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 4% 6%;
+  justify-content: flex-start;
+  padding: max(28px, 5vh) 6% max(20px, env(safe-area-inset-bottom));
   text-align: center;
   overflow-y: auto;
 }
+/* auto margins center the content when it fits and allow clean scrolling when it does not */
+.menu-inner > :first-child,
+.menu-inner > .devil-face { margin-top: auto; }
+.menu-inner > :last-child { margin-bottom: auto; }
 
 /* devil face */
 .devil-face { position: relative; width: 84px; height: 70px; margin-bottom: 10px; animation: bob 3s ease-in-out infinite; }
@@ -528,6 +563,8 @@ html.force-landscape #rotate-hint { display: none !important; }
 @media (max-height: 560px) and (pointer: coarse) {
   .grid-label, #level-grid, .menu-deaths, .controls-hint { display: none; }
   .subtitle { margin-bottom: 14px; }
+  .menu-inner { padding-top: max(20px, env(safe-area-inset-top)); }
+  html[data-theme="devil"] .devil-emblem svg { width: 78px; height: 78px; }
 }
 
 /* ============================================================
@@ -568,6 +605,7 @@ html[data-theme="devil"] canvas#game {
 }
 
 /* sharp, dead UI chrome */
+html[data-theme="devil"] #btn-theme { display: none !important; }
 html[data-theme="devil"] .ic-btn,
 html[data-theme="devil"] .tc-btn {
   border-radius: 2px;
@@ -622,7 +660,8 @@ html[data-theme="devil"] .normal-sub { display: none; }
 html[data-theme="devil"] .devil-sub { display: block; letter-spacing: 0.18em; text-transform: uppercase; font-size: clamp(10px, 2vw, 13px); color: #9a9a9a; }
 html[data-theme="devil"] .devil-emblem {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+  flex: none;
   color: #EAEAEA;
   filter: drop-shadow(0 0 10px rgba(234, 234, 234, 0.35)) drop-shadow(0 0 22px rgba(139, 0, 0, 0.75));
   animation: emblemPulse 4.5s ease-in-out infinite;
