@@ -307,6 +307,7 @@ addEventListener("keydown", (e) => {
   }
   keys[e.code] = true;
   if (e.code === "KeyR" && Game.state === "play") Game.restartLevel();
+  if (e.code === "Escape" && closeDrawer()) return;
   if (e.code === "Escape" || e.code === "KeyP") {
     if (Game.state === "play" || Game.state === "paused") {
       e.preventDefault();
@@ -3277,15 +3278,40 @@ function updatePauseBtn() {
   if (bp) bp.classList.toggle("hidden", !(Game.state === "play" || Game.state === "paused"));
 }
 
+// side drawer: one top-right button opens pause / theme / sound / fullscreen
+function setDrawer(open) {
+  const drawer = document.getElementById("side-drawer");
+  const scrim = document.getElementById("drawer-scrim");
+  const bd = document.getElementById("btn-drawer");
+  if (!drawer) return;
+  drawer.classList.toggle("open", open);
+  if (scrim) scrim.classList.toggle("hidden", !open);
+  if (bd) bd.setAttribute("aria-expanded", open ? "true" : "false");
+  drawer.setAttribute("aria-hidden", open ? "false" : "true");
+}
+function closeDrawer() {
+  const drawer = document.getElementById("side-drawer");
+  if (!drawer || !drawer.classList.contains("open")) return false;
+  setDrawer(false);
+  return true;
+}
+
 function wireTopbar() {
+  const bd = document.getElementById("btn-drawer");
+  const scrim = document.getElementById("drawer-scrim");
   const bt = document.getElementById("btn-theme");
   const bm = document.getElementById("btn-mute");
   const bf = document.getElementById("btn-fs");
   const bp = document.getElementById("btn-pause");
-  if (bt) bt.addEventListener("click", () => { toggleTheme(); });
-  if (bp) bp.addEventListener("click", () => { if (Game.state === "play" || Game.state === "paused") Game.setPaused(Game.state !== "paused"); });
-  if (bm) bm.addEventListener("click", () => { AudioFX.init(); setMuteIcon(AudioFX.toggleMute()); });
-  if (bf) bf.addEventListener("click", () => { toggleFullscreen(); });
+  if (bd) bd.addEventListener("click", () => {
+    const drawer = document.getElementById("side-drawer");
+    setDrawer(!(drawer && drawer.classList.contains("open")));
+  });
+  if (scrim) scrim.addEventListener("click", () => setDrawer(false));
+  if (bt) bt.addEventListener("click", () => { toggleTheme(); closeDrawer(); });
+  if (bp) bp.addEventListener("click", () => { closeDrawer(); if (Game.state === "play" || Game.state === "paused") Game.setPaused(Game.state !== "paused"); });
+  if (bm) bm.addEventListener("click", () => { AudioFX.init(); setMuteIcon(AudioFX.toggleMute()); closeDrawer(); });
+  if (bf) bf.addEventListener("click", () => { toggleFullscreen(); closeDrawer(); });
   setMuteIcon(AudioFX.isMuted());
   setFsIcon();
 }
@@ -3356,6 +3382,7 @@ function resetProgress() {
 
 function beginGame(def, index) {
   AudioFX.init();
+  closeDrawer();
   if (IS_TOUCH && !fsElement()) toggleFullscreen();
   menuEl.classList.add("hidden");
   endEl.classList.add("hidden");
