@@ -1,5 +1,5 @@
 /* FABLEDEVIL service worker — offline cache for the core game files. */
-const CACHE = "fabledevil-v1";
+const CACHE = "fabledevil-v2";
 const ASSETS = [
   "./",
   "index.html",
@@ -36,33 +36,19 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === "navigate") {
-    // Network first for pages, fall back to the cached shell when offline.
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put("index.html", copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match("index.html"))
-    );
-    return;
-  }
-
-  // Cache first for static files, then update in the background.
+  // Network first for everything same-origin so new code and styles show at once;
+  // fall back to the cache when offline.
   event.respondWith(
-    caches.match(req).then((hit) => {
-      const net = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => hit);
-      return hit || net;
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("index.html") : undefined))
+      )
   );
 });
