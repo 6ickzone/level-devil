@@ -115,8 +115,153 @@ const AudioFX = (() => {
     src.connect(f).connect(g).connect(a.destination);
     src.start();
   }
+  // ---- DEVIL mode procedural soundscape (Web Audio only, no audio files)
+  let amb = null;
+  let wantAmb = false;
+  let hbNext = 0;
+  function distortion(a, amount = 60) {
+    const n = 1024, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = ((3 + amount) * x * 20 * Math.PI / 180) / (Math.PI + amount * Math.abs(x));
+    }
+    const ws = a.createWaveShaper();
+    ws.curve = curve;
+    ws.oversample = "2x";
+    return ws;
+  }
+  function startAmb() {
+    if (amb || muted) return;
+    try {
+      const a = ensure();
+      const master = a.createGain();
+      master.gain.setValueAtTime(0.0001, a.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.17, a.currentTime + 1.8);
+      master.connect(a.destination);
+      const oscs = [];
+      const mkOsc = (type, freq, gain, lp) => {
+        const o = a.createOscillator(), g = a.createGain();
+        o.type = type; o.frequency.value = freq; g.gain.value = gain;
+        if (lp) {
+          const f = a.createBiquadFilter();
+          f.type = "lowpass"; f.frequency.value = lp; f.Q.value = 1.2;
+          o.connect(f).connect(g).connect(master);
+        } else o.connect(g).connect(master);
+        o.start();
+        oscs.push(o);
+        return g;
+      };
+      // low ominous drone: sub sine, triangle, detuned saw through a dark lowpass
+      mkOsc("sine", 43, 0.55, 0);
+      mkOsc("triangle", 64.5, 0.22, 0);
+      mkOsc("sawtooth", 86, 0.16, 140);
+      mkOsc("sine", 29, 0.3, 0);
+      // slow breathing pad
+      const padGain = mkOsc("sine", 129, 0.06, 260);
+      const lfo = a.createOscillator(), lfoGain = a.createGain();
+      lfo.type = "sine"; lfo.frequency.value = 0.07; lfoGain.gain.value = 0.05;
+      lfo.connect(lfoGain).connect(padGain.gain);
+      lfo.start(); oscs.push(lfo);
+      // ambient wind: looping filtered noise with slow moving bandpass and swell
+      const len = Math.floor(a.sampleRate * 2);
+      const buf = a.createBuffer(1, len, a.sampleRate);
+      const d = buf.getChannelData(0);
+      let lw = 0;
+      for (let i = 0; i < len; i++) {
+        lw = lw * 0.96 + (Math.random() * 2 - 1) * 0.04;
+        d[i] = lw * 6;
+      }
+      const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+      const bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 420; bp.Q.value = 0.9;
+      const wg = a.createGain(); wg.gain.value = 0.11;
+      const wlfo = a.createOscillator(), wlfoGain = a.createGain();
+      wlfo.type = "sine"; wlfo.frequency.value = 0.09; wlfoGain.gain.value = 180;
+      wlfo.connect(wlfoGain).connect(bp.frequency);
+      const wlfo2 = a.createOscillator(), wlfo2Gain = a.createGain();
+      wlfo2.type = "sine"; wlfo2.frequency.value = 0.13; wlfo2Gain.gain.value = 0.05;
+      wlfo2.connect(wlfo2Gain).connect(wg.gain);
+      src.connect(bp).connect(wg).connect(master);
+      src.start(); wlfo.start(); wlfo2.start(); oscs.push(wlfo, wlfo2);
+      amb = { a, master, src, oscs };
+    } catch { amb = null; }
+  }
+  function stopAmb() {
+    if (!amb) return;
+    const { a, master, src, oscs } = amb;
+    amb = null;
+    try {
+      master.gain.cancelScheduledValues(a.currentTime);
+      master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), a.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.5);
+      setTimeout(() => {
+        for (const o of oscs) { try { o.stop(); } catch {} }
+        try { src.stop(); } catch {}
+        try { master.disconnect(); } catch {}
+      }, 650);
+    } catch {}
+  }
+  function thump(a, f0, f1, dur, vol, t0) {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  }
+  // heartbeat: near = 0 (far from traps) .. 1 (touching a trap)
+  function heartbeat(near) {
+    if (muted) return;
+    try {
+      const a = amb ? amb.a : ensure();
+      const now = a.currentTime;
+      if (hbNext < now - 0.5) hbNext = now + 0.25;
+      if (now < hbNext) return;
+      hbNext = now + 1.1 - 0.74 * near;
+      const vol = 0.08 + near * 0.14;
+      thump(a, 62, 32, 0.16, vol, now);
+      thump(a, 54, 28, 0.14, vol * 0.65, now + 0.14);
+    } catch {}
+  }
+  // death: heavy low thud + distorted low-pitched screech
+  function devilDeath() {
+    if (muted) return;
+    try {
+      const a = ensure();
+      const t = a.currentTime;
+      thump(a, 110, 26, 0.42, 0.34, t);
+      const nb = a.createBuffer(1, Math.floor(a.sampleRate * 0.3), a.sampleRate);
+      const nd = nb.getChannelData(0);
+      for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+      const ns = a.createBufferSource(); ns.buffer = nb;
+      const nf = a.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 220;
+      const ng = a.createGain(); ng.gain.value = 0.3;
+      ns.connect(nf).connect(ng).connect(a.destination); ns.start(t);
+      const o = a.createOscillator(), g = a.createGain(), bp = a.createBiquadFilter();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(230, t);
+      o.frequency.exponentialRampToValueAtTime(52, t + 0.62);
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(900, t);
+      bp.frequency.exponentialRampToValueAtTime(180, t + 0.62);
+      bp.Q.value = 2.5;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      o.connect(distortion(a, 80)).connect(bp).connect(g).connect(a.destination);
+      o.start(t); o.stop(t + 0.75);
+    } catch {}
+  }
   return {
     init: ensure,
+    setDevilAmbience: (on) => {
+      wantAmb = !!on;
+      if (wantAmb && !muted) startAmb(); else stopAmb();
+    },
+    heartbeat,
+    devilDeath,
     jump: () => tone(330, 0.12, "square", 0.08, 260),
     land: () => noise(0.06, 0.10, 500),
     death: () => { noise(0.25, 0.3, 700); tone(160, 0.3, "sawtooth", 0.14, -110); },
@@ -132,9 +277,14 @@ const AudioFX = (() => {
     toggleMute: () => {
       muted = !muted;
       try { localStorage.setItem("fd_muted", muted ? "1" : "0"); } catch {}
+      if (!muted && wantAmb) startAmb(); else if (muted) stopAmb();
       return muted;
     },
-    setMuted: (v) => { muted = !!v; return muted; },
+    setMuted: (v) => {
+      muted = !!v;
+      if (!muted && wantAmb) startAmb(); else if (muted) stopAmb();
+      return muted;
+    },
     isMuted: () => muted,
   };
 })();
@@ -1390,6 +1540,338 @@ class Door {
   }
 }
 
+// ---------------------------------------------------------------- occult traps (DEVIL mode only)
+// They stay dormant in dark/light themes, so those themes play exactly as before.
+
+class ShadowHands {
+  // Black silhouette hands burst out of the floor when the player steps close.
+  constructor(x, y, w, opts = {}) {
+    this.x = x; this.y = y; this.w = w;
+    this.dist = opts.dist ?? 46;
+    this.reach = opts.reach ?? 70;
+    this.hold = opts.hold ?? 0.42;
+    this.n = opts.count ?? Math.max(2, Math.round(w / 24));
+    const rng = makeRng((opts.seed ?? 99) + Math.round(x * 7));
+    this.fingers = [];
+    for (let i = 0; i < this.n; i++) {
+      this.fingers.push({
+        fx: (i + 0.5) / this.n, tilt: (rng() - 0.5) * 0.5,
+        h: 0.72 + rng() * 0.28, spread: 0.7 + rng() * 0.5, seed: rng() * 6.28,
+      });
+    }
+    this.reset();
+  }
+  reset() { this.state = "idle"; this.out = 0; this.t = 0; }
+  update(dt, g) {
+    if (!isDevilTheme()) { if (this.state !== "idle") this.reset(); return; }
+    if (this.state === "idle") {
+      const p = g.player;
+      const cx = p.x + p.w / 2;
+      const inX = cx > this.x - this.dist && cx < this.x + this.w + this.dist;
+      const nearY = p.y + p.h > this.y - 140 && p.y < this.y + 40;
+      if (inX && nearY) { this.state = "burst"; this.t = 0; AudioFX.rumble(); }
+    } else if (this.state === "burst") {
+      this.t += dt;
+      this.out = clamp(this.t / 0.07, 0, 1);
+      if (this.out >= 1) { this.state = "hold"; this.t = 0; }
+    } else if (this.state === "hold") {
+      this.t += dt;
+      if (this.t >= this.hold) { this.state = "retract"; this.t = 0; }
+    } else {
+      this.t += dt;
+      this.out = clamp(1 - this.t / 0.34, 0, 1);
+      if (this.out <= 0) this.reset();
+    }
+  }
+  solids() { return []; }
+  kills() {
+    if (!isDevilTheme() || this.state !== "hold") return [];
+    const h = this.reach * this.out;
+    return [R(this.x + 6, this.y - h, this.w - 12, h)];
+  }
+  draw() {
+    if (!isDevilTheme() || this.out <= 0.01) return;
+    const reach = this.reach * this.out;
+    ctx.save();
+    for (const f of this.fingers) {
+      const baseX = this.x + this.w * f.fx;
+      const hgt = reach * f.h;
+      const handTop = this.y - hgt;
+      const wob = Math.sin(this.t * 22 + f.seed) * 3 * this.out;
+      // forearm
+      ctx.fillStyle = "#050505";
+      ctx.strokeStyle = "rgba(234,234,234,0.3)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(baseX - 7, this.y + 2);
+      ctx.quadraticCurveTo(baseX - 4 + wob, this.y - hgt * 0.5, baseX - 6 + f.tilt * 12, handTop);
+      ctx.lineTo(baseX + 6 + f.tilt * 12, handTop);
+      ctx.quadraticCurveTo(baseX + 4 + wob, this.y - hgt * 0.5, baseX + 7, this.y + 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // palm
+      const px = baseX + f.tilt * 12, py = handTop + 4;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 9, 10, f.tilt * 0.4, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      // clawing fingers: thick black, then a pale rim so they read on dark floors
+      ctx.beginPath();
+      for (let k = -2; k <= 2; k++) {
+        const fa = -Math.PI / 2 + k * 0.32 * f.spread + f.tilt * 0.5;
+        const fl = (k === 0 ? 20 : 15) * (0.55 + 0.45 * this.out);
+        const fx1 = px + Math.cos(fa) * 6, fy1 = py + Math.sin(fa) * 6;
+        const kx = px + Math.cos(fa + 0.25 * k) * fl * 0.6 + wob * 0.6;
+        const ky = py + Math.sin(fa + 0.25 * k) * fl * 0.6;
+        const tx = px + Math.cos(fa - 0.3 * k) * fl, ty = py + Math.sin(fa - 0.3 * k) * fl;
+        ctx.moveTo(fx1, fy1);
+        ctx.quadraticCurveTo(kx, ky, tx, ty);
+      }
+      ctx.lineCap = "round";
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = "#050505";
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(234,234,234,0.32)";
+      ctx.stroke();
+      ctx.lineCap = "butt";
+    }
+    ctx.restore();
+  }
+}
+
+class WatchingEye {
+  // Giant glowing eye in the background. Stand still > 1.5s: it turns crimson and drops the floor.
+  constructor(x, y, opts = {}) {
+    this.x = x; this.y = y;
+    this.r = opts.r ?? 64;
+    this.maxStill = opts.maxStill ?? 1.5;
+    this.reset();
+  }
+  reset() {
+    this.stillT = 0; this.lx = 0; this.ly = 0;
+    this.collapseT = -1; this.holeRect = null;
+  }
+  update(dt, g) {
+    if (!isDevilTheme()) { if (this.holeRect || this.collapseT >= 0) this.reset(); return; }
+    const p = g.player;
+    const tx = p.x + p.w / 2 - this.x, ty = p.y + p.h / 2 - this.y;
+    const len = Math.hypot(tx, ty) || 1;
+    const reach = this.r * 0.34;
+    this.lx = lerp(this.lx, (tx / len) * reach, Math.min(1, dt * 6));
+    this.ly = lerp(this.ly, (ty / len) * reach, Math.min(1, dt * 6));
+    if (this.collapseT < 0) {
+      const still = g.state === "play" && p.grounded && Math.abs(p.vx) < 4 && Math.abs(p.vy) < 4;
+      if (still) this.stillT += dt; else this.stillT = 0;
+      if (this.stillT > this.maxStill) {
+        this.stillT = 0; this.collapseT = 0;
+        AudioFX.rumble(); g.shake(6, 0.3);
+      }
+    } else {
+      this.collapseT += dt;
+      if (this.collapseT >= 0.16 && !this.holeRect) {
+        this.openHole(g);
+        AudioFX.slam();
+      }
+    }
+  }
+  openHole(g) {
+    const p = g.player;
+    const base = [...g.level.solids];
+    for (const t of g.level.traps) if (t !== this) base.push(...t.solids());
+    const feet = R(p.x, p.y + p.h - 4, p.w, 12);
+    let sup = null;
+    for (const s of base) if (aabb(feet, s)) { if (!sup || s.y < sup.y) sup = s; }
+    if (!sup) { this.holeRect = R(p.x - 6, p.y + p.h, p.w + 12, 40); return; }
+    const hx = clamp(p.x - 26, sup.x, sup.x + sup.w);
+    const hw = Math.min(p.w + 52, sup.x + sup.w - hx);
+    this.holeRect = R(hx, sup.y, hw, sup.h);
+  }
+  holes() { return this.holeRect ? [this.holeRect] : []; }
+  solids() { return []; }
+  kills() { return []; }
+  draw() {
+    if (!isDevilTheme()) return;
+    const cx = this.x, cy = this.y, r = this.r;
+    const crim = this.collapseT >= 0;
+    const col = crim ? "#c11212" : "#EAEAEA";
+    // open hole: cracked, torn floor edge
+    if (this.holeRect) {
+      const h = this.holeRect;
+      ctx.save();
+      ctx.strokeStyle = "#8B0000";
+      ctx.shadowColor = "#8B0000";
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y); ctx.lineTo(h.x, h.y + 18);
+      ctx.moveTo(h.x + h.w, h.y); ctx.lineTo(h.x + h.w, h.y + 18);
+      const n = 5;
+      for (let i = 0; i <= n; i++) {
+        const jx = h.x + (h.w * i) / n;
+        const jy = h.y + ((i * 37) % 23) - 6;
+        i ? ctx.lineTo(jx, jy) : ctx.moveTo(jx, jy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    // outer glow + dark socket
+    ctx.save();
+    ctx.shadowColor = crim ? "rgba(193,18,18,0.95)" : "rgba(234,234,234,0.6)";
+    ctx.shadowBlur = 38;
+    ctx.fillStyle = "#050505";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 1.14, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // glowing sclera
+    ctx.save();
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = crim ? "#8B0000" : "#EAEAEA";
+    ctx.globalAlpha = crim ? 0.92 : 0.82;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // iris + pupil that track the player
+    const ix = cx + this.lx * (crim ? 1 : 0.8), iy = cy + this.ly * 0.7;
+    ctx.save();
+    ctx.strokeStyle = crim ? "#EAEAEA" : "#8B0000";
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    ctx.arc(ix, iy, r * 0.34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#050505";
+    ctx.beginPath();
+    ctx.arc(ix, iy, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    if (crim) {
+      // crimson veins while it stares you down
+      ctx.strokeStyle = "#8B0000";
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = 0.9;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r * 0.35, cy + Math.sin(a) * r * 0.18);
+        ctx.lineTo(cx + Math.cos(a) * r * 0.95, cy + Math.sin(a) * r * 0.46);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+class FalseRitualDoor {
+  // Touch the fake exit: crimson pentagram, reversed left/right, screen glitch, then the real exit opens.
+  constructor(fakePos, realPos, opts = {}) {
+    this.fakePos = { ...fakePos };
+    this.realPos = { ...realPos };
+    this.w = 38; this.h = 64;
+    this.ritualTime = opts.ritualTime ?? 1.15;
+    this.reset();
+  }
+  reset() {
+    this.phase = "fake";
+    this.t = 0;
+    this.realT = 0;
+    this.poofT = 0;
+    this.pos = { ...this.fakePos };
+  }
+  update(dt, g) {
+    this.poofT = Math.max(0, this.poofT - dt);
+    if (!isDevilTheme()) { if (this.phase !== "fake") this.reset(); return; }
+    if (this.phase === "fake") {
+      const p = g.player;
+      const r = R(this.fakePos.x + 6, this.fakePos.y + 6, this.w - 12, this.h - 4);
+      if (g.state === "play" && aabb(p, r)) {
+        this.phase = "ritual"; this.t = 0;
+        g.glitch = 0.55;
+        g.shake(8, 0.5);
+        AudioFX.laugh();
+        AudioFX.rumble();
+        spawnPoof(this.fakePos.x + this.w / 2, this.fakePos.y + this.h / 2);
+      }
+    } else if (this.phase === "ritual") {
+      this.t += dt;
+      g.invertControls = true;                 // left/right are reversed during the ritual
+      g.glitch = Math.max(g.glitch, 0.2);
+      if (this.t >= this.ritualTime) {
+        this.phase = "real"; this.t = 0; this.realT = 0;
+        this.pos = { ...this.realPos };
+        this.poofT = 0.3;
+        g.glitch = Math.max(g.glitch, 0.4);
+        spawnPoof(this.realPos.x + this.w / 2, this.realPos.y + this.h / 2);
+        AudioFX.poof();
+        AudioFX.laugh();
+      }
+    } else {
+      this.realT += dt;
+    }
+  }
+  playerWins(p) {
+    if (isDevilTheme() && this.phase !== "real") return false;
+    const r = R(this.pos.x + 6, this.pos.y + 6, this.w - 12, this.h - 6);
+    return aabb(p, r);
+  }
+  draw() {
+    if (isDevilTheme() && this.phase === "ritual") return;
+    const s = this.poofT > 0 ? 1 + this.poofT * 1.2 : 1;
+    ctx.save();
+    ctx.translate(this.pos.x + this.w / 2, this.pos.y + this.h);
+    ctx.scale(s, s);
+    ctx.translate(-(this.w / 2), -this.h);
+    drawDoorShape(0, 0, this.w, this.h);
+    ctx.restore();
+  }
+  // drawn by Game above the floor so the pentagram burns on top of it
+  drawOverlay() {
+    if (!isDevilTheme()) return;
+    if (this.phase === "ritual") {
+      const cx = this.fakePos.x + this.w / 2, fy = this.fakePos.y + this.h;
+      const grow = clamp(this.t / 0.45, 0, 1);
+      const glow = 0.55 + 0.45 * Math.sin(this.t * 26);
+      this.drawPentagram(cx, fy, 46 * grow, glow);
+      // flickering inverted cross where the fake door stood
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(this.t * 21));
+      ctx.strokeStyle = "#EAEAEA";
+      ctx.shadowColor = "#8B0000"; ctx.shadowBlur = 16;
+      ctx.lineWidth = 2.4;
+      const mx = cx, my = this.fakePos.y + 18;
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 16); ctx.lineTo(mx, my + 20);
+      ctx.moveTo(mx - 11, my + 4); ctx.lineTo(mx + 11, my + 4);
+      ctx.stroke();
+      ctx.restore();
+    } else if (this.phase === "real" && this.realT < 1.2) {
+      const cx = this.realPos.x + this.w / 2, fy = this.realPos.y + this.h;
+      this.drawPentagram(cx, fy, 46, clamp(1 - this.realT / 1.2, 0, 1) * 0.8);
+    }
+  }
+  drawPentagram(cx, y, r, alpha) {
+    if (r <= 0.5 || alpha <= 0.01) return;
+    ctx.save();
+    ctx.translate(cx, y - 4);
+    ctx.scale(1, 0.34);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#8B0000";
+    ctx.shadowColor = "#8B0000";
+    ctx.shadowBlur = 18;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const a = -Math.PI / 2 + ((i * 2) % 5) * (Math.PI * 2 / 5);
+      const x = Math.cos(a) * r, yy = Math.sin(a) * r;
+      if (i) ctx.lineTo(x, yy); else ctx.moveTo(x, yy);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  }
+}
+
 // ---------------------------------------------------------------- decor text
 class Note {
   constructor(x, y, text, opts = {}) {
@@ -1423,13 +1905,15 @@ const LEVELS = [
     name: "NOTHING TO SEE HERE",
     build: () => ({
       spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 876, y: 416 }]),
+      door: new FalseRitualDoor({ x: 876, y: 416 }, { x: 350, y: 416 }),
       solids: [floorSeg(0, 400), floorSeg(500, 960), wallL(), wallR()],
       traps: [
         new FakeDoor(270, 416, { label: "totally real" }),
         new CollapseFloor(R(400, 480, 100, 60), R(330, 300, 30, 180)),
         new FallBlock(R(570, 40, 64, 42), R(530, 200, 120, 280), { shakeTime: 0.06 }),
+        new ShadowHands(650, 480, 84),
         new PopSpikes(760, 480, 80, R(708, 330, 26, 150), { delay: 0.04 }),
+        new WatchingEye(480, 128),
         new Note(165, 430, "just walk to the door :)"),
       ],
     }),
@@ -1535,6 +2019,7 @@ const LEVELS = [
       door: new Door([{ x: 884, y: 416 }]),
       solids: [floorSeg(120, 960), wallL(), wallR()],
       traps: [
+        new ShadowHands(210, 480, 76),
         new Conveyor(R(300, 480, 320, 60), { dir: -1, force: 165 }),
         new Note(450, 430, "keep walking →"),
         new PopSpikes(812, 480, 66, R(720, 330, 16, 150), { delay: 0.04 }),
@@ -1551,6 +2036,7 @@ const LEVELS = [
       traps: [
         new SlidingHole(0, 960, { gapW: 96, startGap: 760, speed: 150, trigger: R(120, 300, 20, 180) }),
         new PopSpikes(806, 480, 64, R(756, 330, 16, 150), { delay: 0.03 }),
+        new WatchingEye(480, 118),
         new Note(420, 420, "the hole is friendly", { angle: -0.03 }),
       ],
     }),
@@ -1578,6 +2064,8 @@ const LEVELS = [
       solids: [floorSeg(0, 350), floorSeg(430, 540), floorSeg(620, 960), wallL(), wallR()],
       traps: [
         new InvertZone(R(280, 0, 420, 480)),
+        new ShadowHands(180, 480, 80),
+        new ShadowHands(660, 480, 80),
         new StaticSpikes(355, 540, 70, { dir: "up", size: 40 }),
         new StaticSpikes(545, 540, 70, { dir: "up", size: 40 }),
         new PopSpikes(700, 480, 64, R(648, 330, 16, 150), { delay: 0.4 }),
@@ -1606,9 +2094,10 @@ const LEVELS = [
     name: "PICK A DOOR",
     build: () => ({
       spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
+      door: new FalseRitualDoor({ x: 884, y: 416 }, { x: 48, y: 416 }),
       solids: [floorSeg(0, 960), wallL(), wallR()],
       traps: [
+        new WatchingEye(480, 118),
         new FakeDoor(380, 416, { label: "definitely this one" }),
         new FakeDoor(600, 416, { label: "or this one?" }),
         new FallBlock(R(800, 40, 70, 42), R(745, 200, 50, 280), { shakeTime: 0.05 }),
@@ -1659,6 +2148,8 @@ const LEVELS = [
         new Laser({ x: 300, y: 30, len: 418, vertical: true, period: 2.2, warn: 0.55, fire: 0.5, phase: 0.0 }),
         new Laser({ x: 480, y: 30, len: 418, vertical: true, period: 2.2, warn: 0.55, fire: 0.5, phase: 0.5 }),
         new Laser({ x: 660, y: 30, len: 418, vertical: true, period: 2.2, warn: 0.55, fire: 0.5, phase: 1.0 }),
+        new ShadowHands(180, 480, 80),
+        new WatchingEye(390, 112),
         new Note(150, 430, "hold still"),
         new PopSpikes(820, 480, 64, R(740, 330, 16, 150), { delay: 0.04 }),
       ],
@@ -1719,6 +2210,7 @@ const LEVELS = [
       solids: [floorSeg(0, 960), wallL(), wallR()],
       traps: [
         new Button(330, 470, "g", { momentary: false }),
+        new ShadowHands(470, 480, 80),
         new Gate(R(620, 300, 28, 180), "g"),
         new FakeDoor(720, 416, { label: "this way!" }),
         new PopSpikes(812, 480, 66, R(740, 330, 16, 150), { delay: 0.05 }),
@@ -1750,6 +2242,7 @@ const LEVELS = [
       door: new Door([{ x: 884, y: 416 }]),
       solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
       traps: [
+        new ShadowHands(160, 480, 76),
         new Conveyor(R(260, 480, 420, 60), { dir: 1, force: 150 }),
         new Crusher(360, 90, { topY: 30, period: 1.7, phase: 0.0 }),
         new Crusher(520, 90, { topY: 30, period: 1.7, phase: 0.85 }),
@@ -1838,6 +2331,7 @@ const LEVELS = [
         new PopSpikes(480, 480, 64, null, { period: 1.5, phase: 0.6, holdOut: 0.7 }),
         new Laser({ x: 600, y: 30, len: 418, vertical: true, period: 1.8, warn: 0.45, fire: 0.4, phase: 0.0 }),
         new Laser({ x: 720, y: 30, len: 418, vertical: true, period: 1.8, warn: 0.45, fire: 0.4, phase: 0.9 }),
+        new WatchingEye(480, 108),
         new Note(150, 430, "feel the beat"),
         new PopSpikes(844, 480, 58, R(770, 330, 14, 150), { delay: 0.04 }),
       ],
@@ -1866,9 +2360,10 @@ const LEVELS = [
     name: "TRUST NOBODY",
     build: () => ({
       spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
+      door: new FalseRitualDoor({ x: 884, y: 416 }, { x: 48, y: 416 }),
       solids: [floorSeg(0, 620), floorSeg(770, 960), wallL(), wallR()],
       traps: [
+        new ShadowHands(160, 480, 80),
         new FakeDoor(300, 416, { label: "100% real" }),
         new FakeDoor(520, 416, { label: "trust me" }),
         new CollapseFloor(R(620, 480, 150, 60), R(560, 300, 30, 180)),
@@ -2041,6 +2536,7 @@ const Game = {
   deathY: 0,
   blinkT: 0,
   eyeTrail: [],
+  glitch: 0,
 
   shake(amt, t) {
     if (reducedMotion) return;
@@ -2058,6 +2554,7 @@ const Game = {
     particles.length = 0;
     this.levelT = 0;
     this.winNewBest = false;
+    this.glitch = 0;
     document.getElementById("hud-levelname").textContent = this.endless ? "ENDLESS" : def.name;
     document.getElementById("hud-levelnum").textContent = this.endless ? this.endlessStage : index + 1;
     updateTimerHud();
@@ -2079,6 +2576,7 @@ const Game = {
       particles.length = 0;
       this.levelT = 0;
       this.winNewBest = false;
+      this.glitch = 0;
       updateTimerHud();
       updateBestHud();
       return;
@@ -2126,7 +2624,7 @@ const Game = {
     this.runDeaths++;
     saveProgress();
     updateDeathHud();
-    AudioFX.death();
+    if (isDevilTheme()) AudioFX.devilDeath(); else AudioFX.death();
     if (isDevilTheme()) {
       // dissolve into black smoke + crimson splatter + screen flash
       spawnDeathSmoke(x, y);
@@ -2172,11 +2670,13 @@ const Game = {
   },
 
   update(dt) {
+    AudioFX.setDevilAmbience(isDevilTheme() && (this.state === "play" || this.state === "paused" || this.state === "dead" || this.state === "win" || this.state === "betweenLevels"));
     if (this.state === "paused") return;
     this.time += dt;
     this.shakeT = Math.max(0, this.shakeT - dt);
     if (this.shakeT <= 0) this.shakeAmt = 0;
     this.flash = Math.max(0, this.flash - dt * 2.6);
+    this.glitch = Math.max(0, this.glitch - dt);
     updateParticles(dt);
     if (isDevilTheme()) {
       this.blinkT += dt;
@@ -2222,10 +2722,56 @@ const Game = {
     }
   },
 
+  // removes the floor rects cut open by WatchingEye holes
+  subtractHoles(rects) {
+    const holes = [];
+    if (this.level) for (const t of this.level.traps) if (t.holes) holes.push(...t.holes());
+    if (!holes.length) return rects;
+    const out = [];
+    for (const s of rects) {
+      let parts = [s];
+      for (const h of holes) {
+        const next = [];
+        for (const r of parts) {
+          if (!aabb(r, h)) { next.push(r); continue; }
+          const lw = h.x - r.x, rw = (r.x + r.w) - (h.x + h.w);
+          if (lw > 0) next.push(R(r.x, r.y, lw, r.h));
+          if (rw > 0) next.push(R(h.x + h.w, r.y, rw, r.h));
+        }
+        parts = next;
+      }
+      out.push(...parts);
+    }
+    return out;
+  },
+
   collectSolids() {
     const out = [...this.level.solids];
     for (const t of this.level.traps) out.push(...t.solids());
-    return out;
+    return this.subtractHoles(out);
+  },
+
+  // 0 = far from traps, 1 = touching a trap (drives the heartbeat speed)
+  trapProximity() {
+    const p = this.player;
+    if (!p) return 0;
+    const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
+    let best = 260;
+    for (const t of this.level.traps) {
+      const rects = [];
+      if (t.kills) rects.push(...t.kills());
+      if (t.trigger) rects.push(t.trigger);
+      if (t.rect) rects.push(t.rect);
+      if (typeof t.x === "number" && typeof t.y === "number" && typeof t.w === "number") {
+        rects.push(R(t.x, t.y, t.w, t.h ?? 40));
+      }
+      for (const r of rects) {
+        const dx = Math.max(r.x - pcx, 0, pcx - (r.x + r.w));
+        const dy = Math.max(r.y - pcy, 0, pcy - (r.y + r.h));
+        best = Math.min(best, Math.hypot(dx, dy));
+      }
+    }
+    return clamp(1 - best / 240, 0, 1);
   },
 
   updatePlay(dt) {
@@ -2236,6 +2782,7 @@ const Game = {
 
     for (const t of this.level.traps) t.update(dt, this);
     this.level.door.update(dt, this);
+    if (isDevilTheme()) AudioFX.heartbeat(this.trapProximity());
 
     let dir = 0;
     if (heldLeft()) dir -= 1;
@@ -2332,6 +2879,9 @@ const Game = {
     if (this.shakeAmt > 0) {
       ctx.translate(rand(-this.shakeAmt, this.shakeAmt), rand(-this.shakeAmt, this.shakeAmt));
     }
+    if (devil && this.glitch > 0.001) {
+      ctx.translate(rand(-1, 1) * this.glitch * 9, rand(-1, 1) * this.glitch * 4);
+    }
 
     if (this.level) {
       if (devil) {
@@ -2358,12 +2908,13 @@ const Game = {
       this.level.door.draw();
 
       ctx.fillStyle = theme.ink;
-      for (const s of this.level.solids) {
+      for (const s of this.subtractHoles(this.level.solids)) {
         if (s.x < -20 || s.x > W) continue;
         ctx.fillRect(s.x, s.y, s.w, s.h);
       }
 
       for (const t of this.level.traps) t.draw();
+      if (this.level.door.drawOverlay) this.level.door.drawOverlay();
 
       if (this.state === "play" || this.state === "win" || this.state === "betweenLevels" ||
           (this.state === "dead" && devil && this.deathT < 0.42)) this.drawPlayer();
@@ -2385,6 +2936,22 @@ const Game = {
         vg.addColorStop(1, theme.vignette);
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, W, H);
+      }
+
+      // screen glitch: crimson/white bars + torn scanlines (False Ritual Door)
+      if (devil && this.glitch > 0.001) {
+        const ga = clamp(this.glitch * 2.4, 0, 1);
+        ctx.save();
+        for (let i = 0; i < 10; i++) {
+          const gy = rand(0, H), gh = rand(3, 24);
+          ctx.globalAlpha = rand(0.06, 0.2) * ga;
+          ctx.fillStyle = Math.random() < 0.5 ? "#8B0000" : "#EAEAEA";
+          ctx.fillRect(rand(-30, 30) * ga, gy, W, gh);
+        }
+        ctx.globalAlpha = 0.5 * ga;
+        ctx.fillStyle = "#050505";
+        for (let y = 0; y < H; y += 5) if (Math.random() < 0.22) ctx.fillRect(0, y, W, 2);
+        ctx.restore();
       }
 
       // death flash: crimson + pale white burst
@@ -2655,6 +3222,31 @@ function toggleFullscreen() {
 }
 document.addEventListener("fullscreenchange", () => { setFsIcon(); fit(); });
 
+// rotate hint button: go fullscreen, lock landscape, or rotate the app with CSS as a fallback
+async function rotateToLandscape() {
+  const d = document;
+  try {
+    if (!d.fullscreenElement) {
+      const el = d.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) await req.call(el);
+    }
+  } catch {}
+  let locked = false;
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock("landscape");
+      locked = true;
+    }
+  } catch {}
+  if (!locked) locked = matchMedia("(orientation: landscape)").matches;
+  document.documentElement.classList.toggle("force-landscape", !locked);
+  fit();
+  setTimeout(fit, 250);
+}
+const rotateHintBtn = document.getElementById("rotate-hint");
+if (rotateHintBtn) rotateHintBtn.addEventListener("click", rotateToLandscape);
+
 function updatePauseBtn() {
   const bp = document.getElementById("btn-pause");
   if (bp) bp.classList.toggle("hidden", !(Game.state === "play" || Game.state === "paused"));
@@ -2817,8 +3409,15 @@ document.getElementById("pause-menu-btn").addEventListener("click", showMenu);
 
 // ---------------------------------------------------------------- layout / overlays sizing
 function fit() {
-  const vw = window.innerWidth;
-  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  const root = document.documentElement;
+  // drop the CSS rotation once the device is really in landscape
+  if (root.classList.contains("force-landscape") && window.innerWidth > window.innerHeight) {
+    root.classList.remove("force-landscape");
+  }
+  const rotated = root.classList.contains("force-landscape");
+  let vw = window.innerWidth;
+  let vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  if (rotated) { const t = vw; vw = vh; vh = t; }
   const pad = IS_TOUCH ? 0 : 36;
   const scale = Math.min((vw - pad) / W, (vh - pad) / H);
   const cw = Math.round(W * scale), ch = Math.round(H * scale);
@@ -2832,8 +3431,68 @@ function fit() {
   }
   // portrait rotate hint
   const rot = document.getElementById("rotate-hint");
-  if (rot) rot.classList.toggle("show", IS_TOUCH && vw < vh);
+  if (rot) rot.classList.toggle("show", IS_TOUCH && !rotated && window.innerWidth < window.innerHeight);
 }
+
+// ---------------------------------------------------------------- PWA: service worker + install popup
+if ("serviceWorker" in navigator) {
+  const regSW = () => navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (document.readyState === "complete") regSW();
+  else addEventListener("load", regSW);
+}
+(function initInstallPrompt() {
+  const popup = document.getElementById("install-popup");
+  if (!popup) return;
+  const yesBtn = document.getElementById("install-yes");
+  const noBtn = document.getElementById("install-no");
+  const msgEl = document.getElementById("install-msg");
+  const titleEl = document.getElementById("install-title");
+  const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+  let deferred = null;
+  let mode = "prompt";
+  const isStandalone = () =>
+    matchMedia("(display-mode: standalone)").matches ||
+    matchMedia("(display-mode: fullscreen)").matches ||
+    navigator.standalone === true;
+  const snoozed = () => {
+    try {
+      const t = Number(localStorage.getItem("fd_install_snooze") || 0);
+      return Date.now() - t < SNOOZE_MS;
+    } catch { return false; }
+  };
+  const snooze = () => { try { localStorage.setItem("fd_install_snooze", String(Date.now())); } catch {} };
+  const show = () => { if (!isStandalone() && !snoozed()) popup.classList.remove("hidden"); };
+  const hide = () => popup.classList.add("hidden");
+  addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferred = e;
+    mode = "prompt";
+    setTimeout(show, 1800);
+  });
+  addEventListener("appinstalled", () => { deferred = null; snooze(); hide(); });
+  yesBtn.addEventListener("click", async () => {
+    if (mode === "ios" || !deferred) { hide(); return; }
+    const ev = deferred;
+    deferred = null;
+    hide();
+    try {
+      ev.prompt();
+      const choice = await ev.userChoice;
+      if (choice && choice.outcome === "accepted") snooze();
+    } catch {}
+  });
+  noBtn.addEventListener("click", () => { snooze(); hide(); });
+  // iOS Safari has no beforeinstallprompt: show manual instructions once
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isIOS && !isStandalone() && !snoozed() && IS_TOUCH) {
+    mode = "ios";
+    if (titleEl) titleEl.textContent = "INSTALL FABLEDEVIL";
+    if (msgEl) msgEl.textContent = "Tap Share, then \"Add to Home Screen\".";
+    if (yesBtn) yesBtn.textContent = "GOT IT";
+    if (noBtn) noBtn.classList.add("hidden");
+    setTimeout(show, 2500);
+  }
+})();
 addEventListener("resize", fit);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
 

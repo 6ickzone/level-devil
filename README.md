@@ -31,7 +31,11 @@ Do not open `index.html` directly with `file://`. The page loads `analytics.js` 
 | T | Toggle dark/light theme |
 | F | Toggle fullscreen |
 
-On mobile the game goes fullscreen with floating, translucent touch controls: move arrows on the left, jump + restart on the right. Pause, theme, sound, and fullscreen toggles live in the top-right corner.
+On mobile the game goes fullscreen with floating, translucent touch controls: move arrows on the left, jump + restart on the right. Pause, theme, sound, and fullscreen toggles live in the top-right corner. In portrait mode the "rotate your phone" hint is a button: tap it to go fullscreen and rotate the game to landscape (it uses the screen orientation lock, with a CSS rotation fallback for browsers that do not support it).
+
+## Install as an app (PWA)
+
+The game ships with `manifest.json`, `sw.js`, and PNG icons, so it can be installed and played offline. When the browser offers install (`beforeinstallprompt`), an install popup appears with INSTALL / NOT NOW buttons. On iOS Safari the popup shows the Share → Add to Home Screen steps instead.
 
 ## Features
 
@@ -44,8 +48,10 @@ On mobile the game goes fullscreen with floating, translucent touch controls: mo
 - **Reset progress** button on the menu (clears unlocks, deaths, best times, and endless best)
 - **Dark & light themes** with a one-tap toggle (remembers your choice, respects system preference)
 - **DEVIL custom mode**: a LIMBO-style occult-horror visual mode. Use the DEVIL MODE button on the menu, or press T to cycle to it. Pitch-black silhouettes, charcoal mid-grounds, crimson traps and occult marks, a heavy vignette, parallax dead trees, hanging chains, inverted crosses and glowing sigils, floating ash, a black player silhouette with glowing blinking eyes, and a death effect with screen shake, red/white flash, black smoke and crimson splatter. The menu gets a distressed serif look and a glowing pentagram emblem
+- **Occult traps (DEVIL mode only)**: *Shadow Hands* burst out of the floor when you get close. A giant *Watching Eye* tracks you in the background, turns crimson if you stand still for 1.5 seconds, and drops the floor under you. On trick levels, a *False Ritual Door* burns a crimson pentagram, reverses left/right and glitches the screen before showing the real exit. A procedural Web Audio soundscape adds wind/drone ambience, a heartbeat that speeds up near traps, and a distorted low screech with a thud on death. These traps stay dormant in dark and light themes
 - **Mute state is saved** between visits
 - **Mobile-first fullscreen** layout that scales to any screen with safe-area-aware floating controls
+- **Installable PWA** with manifest, service worker offline cache, app icons, and an install popup (plus iOS instructions)
 - Clean, juicy presentation: easing, screen shake, particles, blood stains, a circular scene-wipe transition, and a non-purple amber palette
 - Respects `prefers-reduced-motion`: no screen shake, wipe transition, or decorative CSS animations
 - Procedural Web Audio sound effects
