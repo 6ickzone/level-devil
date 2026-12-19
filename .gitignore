@@ -2,3 +2,11 @@
 Thumbs.db
 *.log
 node_modules/
+
+# Android build / signing
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+keystore/
+*.apk

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#14161d" />
+<link rel="manifest" href="manifest.json" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="FABLEDEVIL" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<title>FABLEDEVIL — a clean little rage game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Cinzel:wght@400;600;700;900&family=Metal+Mania&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+<!-- TOP CONTROL BAR (always visible): one button opens the side drawer -->
+<div id="topbar">
+  <button id="btn-drawer" class="ic-btn" aria-label="Open controls" aria-controls="side-drawer" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </button>
+</div>
+
+<!-- SIDE DRAWER: pause, theme, sound, fullscreen (kept off the HUD) -->
+<div id="drawer-scrim" class="hidden"></div>
+<aside id="side-drawer" aria-label="Controls" aria-hidden="true">
+  <div class="drawer-title">Controls</div>
+  <button id="btn-pause" class="ic-btn drawer-item hidden" aria-label="Pause"><span class="di-ic"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span class="di-label">Pause</span></button>
+  <button id="btn-theme" class="ic-btn drawer-item" aria-label="Toggle theme"><span class="di-ic" id="ic-theme"></span><span class="di-label">Theme</span></button>
+  <button id="btn-mute" class="ic-btn drawer-item" aria-label="Toggle sound"><span class="di-ic" id="ic-mute"></span><span class="di-label">Sound</span></button>
+  <button id="btn-fs" class="ic-btn drawer-item" aria-label="Toggle fullscreen"><span class="di-ic" id="ic-fs"></span><span class="di-label">Fullscreen</span></button>
+</aside>
+
+<div id="stage">
+  <canvas id="game" width="960" height="540"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-left">
+      <span id="hud-levelnum" class="pill">1</span>
+      <span id="hud-levelname">NOTHING TO SEE HERE</span>
+    </div>
+    <div class="hud-right">
+      <span class="hud-timer"><span id="hud-timer">0.00s</span><span id="hud-best"></span></span>
+      <span class="skull">&#9760;</span><span id="hud-deaths">0</span>
+      <span class="hint">R&nbsp;restart &middot; ESC&nbsp;pause</span>
+    </div>
+  </div>
+
+  <!-- MENU -->
+  <div id="menu">
+    <div class="menu-inner">
+      <div class="devil-emblem" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="124" height="124">
+          <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-width="1"/>
+          <path d="M60 14 L96.2 64.4 L31.6 37.1 L88.4 37.1 L23.8 64.4 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M60 48 L60 78 M50 62 L70 62" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+      </div>
+      <div class="devil-face">
+        <div class="horn left"></div>
+        <div class="horn right"></div>
+        <div class="face">
+          <div class="eye l"></div>
+          <div class="eye r"></div>
+          <div class="grin"></div>
+        </div>
+      </div>
+      <h1 class="title"><span class="t-fable">FABLE</span><span class="t-devil">DEVIL</span></h1>
+      <p class="subtitle normal-sub">a clean little rage game. promise. <span class="wink">;)</span></p>
+      <p class="subtitle devil-sub">the dark remembers your name.</p>
+      <button id="play-btn">PLAY</button>
+      <button id="endless-btn" class="btn-secondary">ENDLESS MODE</button>
+      <button id="devil-btn" class="btn-secondary devil-btn" aria-pressed="false">DEVIL MODE</button>
+      <div class="grid-label">levels</div>
+      <div id="level-grid"></div>
+      <p class="menu-deaths">total deaths: <span id="menu-deaths">0</span></p>
+      <p class="controls-hint">&larr; &rarr; / A D move &nbsp;&middot;&nbsp; &uarr; / W / SPACE jump &nbsp;&middot;&nbsp; T theme</p>
+      <button id="reset-btn" class="text-btn">reset progress</button>
+    </div>
+  </div>
+
+  <!-- END SCREEN -->
+  <div id="end-screen" class="hidden">
+    <div class="menu-inner">
+      <h1 class="end-title">YOU BEAT<br>THE DEVIL</h1>
+      <p class="end-sub">...this time.</p>
+      <p class="end-stats">you died <span id="end-deaths">0</span> times. <span id="end-roast"></span></p>
+      <p class="end-run">this run: <span id="end-run-deaths">0</span> deaths &middot; fewest deaths: <span id="end-run-best">&mdash;</span></p>
+      <button id="end-menu-btn">BACK TO MENU</button>
+    </div>
+  </div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="hidden">
+    <div class="menu-inner">
+      <h1 class="pause-title">PAUSED</h1>
+      <p class="pause-sub">take a breath. the traps will wait.</p>
+      <button id="pause-resume-btn">RESUME</button>
+      <button id="pause-menu-btn" class="btn-secondary">BACK TO MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOUCH CONTROLS (mobile only) -->
+<div id="touch-controls" class="hidden">
+  <div class="tc-group tc-move">
+    <button id="tc-left" class="tc-btn" aria-label="Move left">
+      <svg viewBox="0 0 24 24" width="30" height="30"><path d="M15 5 L7 12 L15 19" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="tc-right" class="tc-btn" aria-label="Move right">
+      <svg viewBox="0 0 24 24" width="30" height="30"><path d="M9 5 L17 12 L9 19" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+  <div class="tc-group tc-actions">
+    <button id="tc-restart" class="tc-btn tc-small" aria-label="Restart level">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 12 a8 8 0 1 1 2.4 5.7 M4 12 V6 M4 12 H10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="tc-jump" class="tc-btn tc-jump" aria-label="Jump">
+      <svg viewBox="0 0 24 24" width="34" height="34"><path d="M5 15 L12 7 L19 15" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- PWA install popup -->
+<div id="install-popup" class="hidden" role="dialog" aria-modal="false" aria-labelledby="install-title">
+  <div class="install-icon" aria-hidden="true">
+    <svg viewBox="0 0 64 64" width="40" height="40"><circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 10 L51 53 L16 28 L48 28 L13 53 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="install-text">
+    <div id="install-title" class="install-title">INSTALL FABLEDEVIL</div>
+    <p id="install-msg" class="install-msg">Add it to your home screen. Fullscreen, offline, one tap.</p>
+  </div>
+  <div class="install-actions">
+    <button id="install-yes">INSTALL</button>
+    <button id="install-no" class="text-btn">NOT NOW</button>
+  </div>
+</div>
+
+<!-- portrait rotate hint (click to rotate + fullscreen) -->
+<button id="rotate-hint" type="button" aria-label="Rotate to landscape and go fullscreen">↻ rotate your phone for a bigger view</button>
+
+<script type="importmap">
+{
+  "imports": {
+    "@vercel/analytics": "https://esm.sh/@vercel/analytics@2.0.1"
+  }
+}
+</script>
+<script type="module" src="analytics.js"></script>
+<script src="game.js?v=3"></script>
+</body>
+</html>
